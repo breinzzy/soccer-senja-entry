@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Senja di Tanjung — Final Piala Kampung</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2340; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .panel { background: rgba(12, 16, 30, 0.82); color: #f4f6ee; border: 1px solid rgba(244, 246, 238, 0.25); border-radius: 10px; }
+  #scoreboard { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 6px 18px; font-weight: 800; z-index: 5; }
+  #scoreboard .team { font-size: 19px; letter-spacing: 0.5px; }
+  #scoreboard .team.home { color: #ff8a5c; }
+  #scoreboard .team.away { color: #4de3d2; }
+  #scoreboard .score { font-size: 30px; }
+  #scoreboard .clockbox { text-align: center; line-height: 1.05; }
+  #scoreboard #clock { font-size: 24px; }
+  #scoreboard #period { font-size: 11px; color: #ffd166; letter-spacing: 2px; }
+  #player-card { position: fixed; left: 12px; bottom: 44px; padding: 8px 12px; z-index: 5; width: 300px; }
+  #player-name { font-size: 15px; font-weight: 800; }
+  #stamina-bar { height: 10px; background: #2a3040; border-radius: 5px; margin-top: 6px; overflow: hidden; }
+  #stamina-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ffd166, #06d6a0); }
+  #stamina-num { font-size: 12px; color: #c8cdd8; margin-top: 3px; }
+  #stats-bar { position: fixed; right: 12px; bottom: 44px; display: flex; gap: 8px; z-index: 5; }
+  #stats-bar span { padding: 6px 10px; font-size: 13px; font-weight: 700; }
+  #rules-strip { position: fixed; left: 50%; transform: translateX(-50%); bottom: 8px; padding: 5px 14px; font-size: 13px; font-weight: 600; z-index: 5; white-space: nowrap; }
+  #rules-strip b { color: #ffd166; }
+  #banner { position: fixed; left: 50%; top: 28%; transform: translate(-50%, -50%); text-align: center; z-index: 6; padding: 12px 34px; }
+  #game-title { position: fixed; top: 10px; left: 12px; padding: 6px 12px; font-size: 14px; font-weight: 800; letter-spacing: 1px; z-index: 5; }
+  #game-title span { color: #ffd166; }
+  #banner-title { font-size: 54px; font-weight: 900; color: #ffd166; text-shadow: 0 3px 0 #7a2f23; letter-spacing: 1px; }
+  #banner-sub { font-size: 17px; font-weight: 700; margin-top: 4px; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 20, 0.45); z-index: 8; }
+  .card { width: 620px; max-width: 92vw; padding: 22px 28px 18px; text-align: center; }
+  .card h1 { margin: 0 0 4px; font-size: 40px; color: #ffd166; letter-spacing: 1px; }
+  .card h2 { margin: 0 0 8px; font-size: 30px; color: #ffd166; }
+  .card .sub { font-size: 16px; font-weight: 700; color: #ffe9b0; margin-bottom: 10px; }
+  .card p { font-size: 15px; line-height: 1.5; color: #e8ebf2; margin: 6px 0; }
+  .card .controls { font-size: 14px; color: #c8cdd8; }
+  .card .controls b { color: #ffd166; }
+  .card .prompt { font-size: 17px; font-weight: 800; color: #4de3d2; margin-top: 12px; }
+  #debrief-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 4px; }
+  #debrief-stats div { background: rgba(244, 246, 238, 0.08); border-radius: 8px; padding: 8px 4px; }
+  #debrief-stats b { display: block; font-size: 24px; }
+  #debrief-stats span { font-size: 12px; color: #c8cdd8; }
+  #motm { font-size: 15px; font-weight: 800; color: #ffd166; }
+  .hidden { display: none !important; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Senja di Tanjung: a 3D soccer final at sunset, Garuda Senja versus Elang Pantai"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="game-title" class="panel">SENJA DI TANJUNG <span>· Final Piala Kampung</span></div>
+
+<div id="scoreboard" class="panel">
+  <span class="team home">GARUDA SENJA</span>
+  <span class="score"><span id="score-home">0</span> – <span id="score-away">0</span></span>
+  <span class="team away">ELANG PANTAI</span>
+  <span class="clockbox"><span id="clock">00:00</span><br><span id="period">BABAK 1</span></span>
+</div>
+
+<div id="player-card" class="panel">
+  <div id="player-name">#10 Bima — FW · GARUDA SENJA</div>
+  <div id="stamina-bar"><div id="stamina-fill"></div></div>
+  <div id="stamina-num">Stamina 100%</div>
+</div>
+
+<div id="stats-bar">
+  <span id="stat-shots" class="panel">Shots 0–0</span>
+  <span id="stat-passes" class="panel">Passes 0–0</span>
+  <span id="stat-tackles" class="panel">Tackles 0</span>
+  <span id="stat-saves" class="panel">Saves 0</span>
+</div>
+
+<div id="rules-strip" class="panel"><b>WASD</b> gerak &nbsp;·&nbsp; <b>Space</b> tembak &nbsp;·&nbsp; <b>X</b> umpan &nbsp;·&nbsp; <b>Shift</b> sprint (stamina) &nbsp;·&nbsp; <b>Klik</b> umpan ke arah klik &nbsp;·&nbsp; <b>P</b> jeda &nbsp;·&nbsp; 90 menit, gol terbanyak juara</div>
+
+<div id="banner" class="panel hidden"><div id="banner-title">GOOOL!</div><div id="banner-sub"></div></div>
+
+<div id="title-panel" class="overlay">
+  <div class="card panel">
+    <h1>SENJA DI TANJUNG</h1>
+    <div class="sub">Final Piala Kampung · Lapangan Tanjung Senja · sunset, floodlights on</div>
+    <p>Captain <b>Bima Prasetyo #10</b> leads Garuda Senja against Elang Pantai. One 90-minute match under the lights — build the move, pick the pass, and finish it before the whistle.</p>
+    <p class="controls"><b>WASD / arrows</b> move &nbsp;·&nbsp; <b>Space</b> shoot (it rises) &nbsp;·&nbsp; <b>X</b> pass &nbsp;·&nbsp; <b>Shift</b> sprint, drains stamina &nbsp;·&nbsp; <b>Click</b> pass towards the click &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> rematch</p>
+    <p id="best-line">Final Piala Kampung — one match, 90 minutes, winner takes the cup.</p>
+    <div class="prompt">Press Space or click to kick off</div>
+  </div>
+</div>
+
+<div id="debrief-panel" class="overlay hidden">
+  <div class="card panel">
+    <h2>FULL TIME</h2>
+    <div class="sub" id="final-score">0 — 0</div>
+    <p id="final-line"></p>
+    <p id="motm"></p>
+    <div id="debrief-stats"></div>
+    <div class="prompt">Press R for a rematch</div>
+  </div>
+</div>
+
+<script src="./lib/three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
