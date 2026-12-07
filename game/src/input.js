@@ -1,13 +1,15 @@
 // Keyboard and mouse, nothing else: WASD or arrows to move, Space to shoot,
-// X to pass, Shift to sprint, P to pause, R for a rematch. A mouse click on
-// the pitch passes towards the click, or shoots when the click is inside the
-// opponents' box. The world reads this snapshot once per fixed step.
+// C for the bending special shot, X to pass, Shift to sprint, P to pause, R
+// for a rematch. A mouse click on the pitch passes towards the click, or
+// shoots when the click is inside the opponents' box. The world reads this
+// snapshot once per fixed step.
 export const ACTION_SHOOT = 1;
 export const ACTION_PASS = 2;
 export const ACTION_SPRINT = 4;
 export const ACTION_CONFIRM = 8;
 export const ACTION_PAUSE = 16;
 export const ACTION_REMATCH = 32;
+export const ACTION_CURVE = 64;
 
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up',
@@ -15,6 +17,7 @@ const KEYS = {
   KeyA: 'left', ArrowLeft: 'left',
   KeyD: 'right', ArrowRight: 'right',
   Space: 'shoot',
+  KeyC: 'curve',
   KeyX: 'pass',
   ShiftLeft: 'sprint', ShiftRight: 'sprint',
   KeyP: 'pause', Escape: 'pause',
@@ -31,7 +34,7 @@ export function createInput(canvas) {
   function onKeyDown(event) {
     const action = KEYS[event.code];
     if (!action) return;
-    if (action === 'shoot' || action === 'confirm' || action === 'pause' || action === 'rematch') {
+    if (action === 'shoot' || action === 'curve' || action === 'confirm' || action === 'pause' || action === 'rematch') {
       event.preventDefault();
     }
     if (!event.repeat) pressed.add(action);
@@ -65,6 +68,7 @@ export function createInput(canvas) {
   function takeActions() {
     let actions = 0;
     if (pressed.has('shoot')) actions |= ACTION_SHOOT;
+    if (pressed.has('curve')) actions |= ACTION_CURVE;
     if (pressed.has('pass')) actions |= ACTION_PASS;
     if (pressed.has('confirm')) actions |= ACTION_CONFIRM;
     if (pressed.has('pause')) actions |= ACTION_PAUSE;

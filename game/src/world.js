@@ -1,8 +1,10 @@
-// The match itself, with no drawing and no browser in it: 5-a-side soccer on a
-// 68 by 44 pitch, a ball with height and gravity, stamina, passing, shooting,
-// pressing, tackles, keepers who dive, and a clock that ends the match.
-// step() advances one fixed step and returns what happened as bit flags.
-import { BALL, MATCH_SECONDS, PITCH, PLAYER, TEAMS } from './config.js';
+// The match itself, with no drawing and no browser in it: 7-a-side soccer
+// on a 68 by 44 pitch, two real 45-minute halves with a half-time break and
+// the teams swapping ends, a ball with height, gravity and bend, stamina,
+// passing, through-ball runs, pressing, tackles, diving keepers, and a clock
+// that ends the match. step() advances one fixed step and returns what
+// happened as bit flags.
+import { BALL, HALFTIME_AT, HALFTIME_SECONDS, MATCH_SECONDS, PITCH, PLAYER, TEAMS } from './config.js';
 
 export const EVENT_KICK = 1;
 export const EVENT_PASS = 2;
@@ -12,6 +14,8 @@ export const EVENT_POST = 16;
 export const EVENT_FULLTIME = 32;
 export const EVENT_TACKLE = 64;
 export const EVENT_OUT = 128;
+export const EVENT_CURVE = 256;
+export const EVENT_HALFTIME = 512;
 
 const HALF = PITCH.length / 2;
 const HALFW = PITCH.width / 2;
@@ -29,33 +33,42 @@ export function createWorld(random) {
         homeX: def.x, homeZ: def.z, x: def.x, z: def.z,
         vx: 0, vz: 0, facing: team.attackX > 0 ? 0 : Math.PI,
         stamina: PLAYER.staminaMax, hasBall: false, tackleCd: 0,
-        captain: Boolean(def.captain),
+        captain: Boolean(def.captain), running: false, dive: 0, diveDir: 1,
       });
     }
   }
-  const ball = { x: 0, z: 0, y: BALL.radius, vx: 0, vz: 0, vy: 0, owner: null, freeTimer: 0 };
+  const ball = {
+    x: 0, z: 0, y: BALL.radius, vx: 0, vz: 0, vy: 0,
+    owner: null, freeTimer: 0, curve: 0,
+  };
   const state = {
     players, ball,
     scoreHome: 0, scoreAway: 0,
-    elapsed: 0, phase: 'kickoff', phaseTimer: 0,
-    scorer: null, lastEvent: '',
+    elapsed: 0, half: 1, phase: 'kickoff', phaseTimer: 0,
+    attackDir: { home: 1, away: -1 },
+    scorer: null, lastEvent: '', runner: null,
     stats: { shotsHome: 0, shotsAway: 0, passesHome: 0, passesAway: 0, tackles: 0, saves: 0 },
     controlled: players.find((p) => p.captain),
     kickoffTeam: 'home',
   };
 
+  function attackX(team) { return state.attackDir[team]; }
+  function goalX(team) { return HALF * attackX(team); }
+
   function resetPositions(kickoffTeam) {
     for (const p of players) {
       p.x = p.homeX; p.z = p.homeZ; p.vx = 0; p.vz = 0;
       p.stamina = PLAYER.staminaMax; p.hasBall = false; p.tackleCd = 0;
-      p.facing = TEAMS[p.team].attackX > 0 ? 0 : Math.PI;
+      p.running = false; p.dive = 0;
+      p.facing = attackX(p.team) > 0 ? 0 : Math.PI;
     }
     ball.x = 0; ball.z = 0; ball.y = BALL.radius;
-    ball.vx = 0; ball.vz = 0; ball.vy = 0; ball.owner = null; ball.freeTimer = 0;
+    ball.vx = 0; ball.vz = 0; ball.vy = 0; ball.owner = null; ball.freeTimer = 0; ball.curve = 0;
+    state.runner = null;
     const kicker = players.find((p) => p.team === kickoffTeam && p.role === 'FW' && p.number === 10)
       || players.find((p) => p.team === kickoffTeam && p.role === 'FW');
     if (kicker) {
-      kicker.x = -0.9 * TEAMS[kickoffTeam].attackX; kicker.z = 0;
+      kicker.x = -0.9 * attackX(kickoffTeam); kicker.z = 0;
       kicker.hasBall = true;
       ball.owner = kicker;
     }
@@ -64,10 +77,29 @@ export function createWorld(random) {
 
   function resetMatch() {
     state.scoreHome = 0; state.scoreAway = 0; state.elapsed = 0;
-    state.phase = 'kickoff'; state.phaseTimer = 0; state.scorer = null; state.lastEvent = '';
+    state.half = 1; state.phase = 'kickoff'; state.phaseTimer = 0;
+    state.attackDir = { home: 1, away: -1 };
+    state.scorer = null; state.lastEvent = ''; state.runner = null;
     state.stats = { shotsHome: 0, shotsAway: 0, passesHome: 0, passesAway: 0, tackles: 0, saves: 0 };
     state.kickoffTeam = 'home';
     resetPositions('home');
+  }
+
+  // Half-time: the whistle blows at 45:00, the teams swap ends, and the
+  // second half kicks off with the other team.
+  function startHalftime() {
+    state.phase = 'halftime'; state.phaseTimer = 0;
+    state.lastEvent = 'HALF TIME';
+    if (ball.owner) ball.owner.hasBall = false;
+    ball.owner = null; ball.vx = 0; ball.vz = 0; ball.vy = 0; ball.curve = 0;
+    return EVENT_HALFTIME;
+  }
+  function swapEnds() {
+    state.attackDir = { home: -state.attackDir.home, away: -state.attackDir.away };
+    state.half = 2;
+    state.kickoffTeam = 'away';
+    resetPositions('away');
+    state.phase = 'kickoff'; state.phaseTimer = 0;
   }
 
   function teamHasBall(team) { return ball.owner && ball.owner.team === team; }
@@ -80,11 +112,19 @@ export function createWorld(random) {
     }
     return best;
   }
+  function deepestDefender(team) {
+    let best = null; let bestX = team === 'home' ? Infinity : -Infinity;
+    for (const p of players) {
+      if (p.team !== team || p.role === 'GK') continue;
+      if (team === 'home' ? p.x < bestX : p.x > bestX) { bestX = p.x; best = p; }
+    }
+    return best;
+  }
 
   function giveBall(p) {
     if (ball.owner) ball.owner.hasBall = false;
     ball.owner = p; p.hasBall = true;
-    ball.vx = 0; ball.vz = 0; ball.vy = 0; ball.freeTimer = 0;
+    ball.vx = 0; ball.vz = 0; ball.vy = 0; ball.freeTimer = 0; ball.curve = 0;
   }
 
   function looseBall(vx, vz, vy) {
@@ -94,17 +134,38 @@ export function createWorld(random) {
   }
 
   function shoot(shooter) {
-    const goalX = HALF * TEAMS[shooter.team].attackX;
+    const gx = goalX(shooter.team);
     const aimZ = (random() - 0.5) * (PITCH.goalWidth - 2.4);
-    const d = dist(shooter.x, shooter.z, goalX, aimZ);
+    const d = dist(shooter.x, shooter.z, gx, aimZ);
     const speed = BALL.shootSpeed * clamp(0.75 + d / 60, 0.75, 1.15);
-    const dx = goalX - shooter.x;
+    const dx = gx - shooter.x;
     const dz = aimZ - shooter.z;
     const len = Math.hypot(dx, dz) || 1;
     looseBall((dx / len) * speed, (dz / len) * speed, 2.2 + d * 0.06);
+    ball.curve = 0;
     state.scorer = shooter;
     if (shooter.team === 'home') state.stats.shotsHome += 1; else state.stats.shotsAway += 1;
     return EVENT_KICK;
+  }
+
+  // The special shot: Tendangan Melengkung. The ball leaves the foot fast
+  // and high, then bends sideways towards the far post — a shot the keeper
+  // reads late. Aim it at the near post and let the bend do the rest.
+  function shootCurved(shooter) {
+    const gx = goalX(shooter.team);
+    const bendTo = random() < 0.5 ? -1 : 1;
+    const aimZ = bendTo * (PITCH.goalWidth / 2 - 1.6);
+    const d = dist(shooter.x, shooter.z, gx, aimZ);
+    const speed = BALL.curveShotSpeed * clamp(0.85 + d / 70, 0.85, 1.1);
+    const dx = gx - shooter.x;
+    const dz = aimZ - shooter.z;
+    const len = Math.hypot(dx, dz) || 1;
+    looseBall((dx / len) * speed, (dz / len) * speed, BALL.curveShotArc * 0.55 + d * 0.04);
+    // Aim at one post, bend towards the other: the sign flips with the aim.
+    ball.curve = -bendTo * BALL.curveRate;
+    state.scorer = shooter;
+    if (shooter.team === 'home') state.stats.shotsHome += 1; else state.stats.shotsAway += 1;
+    return EVENT_KICK | EVENT_CURVE;
   }
 
   function pass(from, target) {
@@ -114,14 +175,16 @@ export function createWorld(random) {
       const dx = m.x - from.x; const dz = m.z - from.z;
       const d = Math.hypot(dx, dz) || 1;
       let score = -d * 0.5;
+      if (state.runner === m) score += 9;
       if (target) {
         const tdx = target.x - from.x; const tdz = target.z - from.z;
         const tl = Math.hypot(tdx, tdz) || 1;
         score += ((dx * tdx + dz * tdz) / (d * tl)) * 14;
         score -= dist(m.x, m.z, target.x, target.z) * 0.6;
       } else {
-        score += (dx * TEAMS[from.team].attackX) * 0.9;
+        score += (dx * attackX(from.team)) * 0.9;
         if (m.role === 'FW') score += 3;
+        if (m.running) score += 5;
       }
       if (score > bestScore) { bestScore = score; best = m; }
     }
@@ -136,19 +199,20 @@ export function createWorld(random) {
   function keeperFor(team) { return players.find((p) => p.team === team && p.role === 'GK'); }
 
   function aiMove(p, dt, events) {
-    const attackX = TEAMS[p.team].attackX;
+    const dir = attackX(p.team);
     const hasIt = teamHasBall(p.team);
     const ballX = ball.x; const ballZ = ball.z;
+    p.running = false;
     let tx = p.homeX; let tz = p.homeZ; let speed = PLAYER.speed * 0.72;
     if (p.role === 'GK') {
-      const goalX = -HALF * attackX;
-      tx = goalX + attackX * 2.2;
+      const gx = -HALF * dir;
+      tx = gx + dir * 2.2;
       tz = clamp(ballZ * 0.45, -4.5, 4.5);
       speed = PLAYER.speed * 0.9;
-      const ballComing = ball.owner === null && Math.sign(ball.vx) === attackX * -1
-        && Math.abs(ballX - goalX) < 14 && Math.abs(ballZ) < 7;
+      const ballComing = ball.owner === null && Math.sign(ball.vx) === dir * -1
+        && Math.abs(ballX - gx) < 14 && Math.abs(ballZ) < 7;
       if (ballComing) {
-        tx = goalX + attackX * 1.2;
+        tx = gx + dir * 1.2;
         tz = clamp(ballZ, -5, 5);
         speed = PLAYER.sprintSpeed;
       }
@@ -156,22 +220,43 @@ export function createWorld(random) {
       if (ball.owner === p) {
         // The carrier drives at goal, veering away from the nearest marker.
         const marker = nearestTo(p.team === 'home' ? 'away' : 'home', p.x, p.z);
-        tx = HALF * attackX;
+        tx = HALF * dir;
         tz = p.z + (marker && Math.abs(marker.z - p.z) < 3 ? (p.z > marker.z ? 4 : -4) : 0);
         speed = PLAYER.dribbleSpeed * 1.05;
-        const goalD = dist(p.x, p.z, HALF * attackX, 0);
+        const goalD = dist(p.x, p.z, HALF * dir, 0);
         if (goalD < 16 && random() < dt * 0.9) events.value |= shoot(p);
       } else {
-        tx = p.homeX + attackX * (ballX * 0.45);
+        tx = p.homeX + dir * (ballX * 0.45);
         tz = clamp(p.homeZ + ballZ * 0.3, -HALFW + 3, HALFW - 3);
-        if (p.role === 'FW') { tx += attackX * 8; tz = clamp(tz + (p.number === 9 ? 5 : -5), -HALFW + 3, HALFW - 3); }
+        if (p.role === 'FW') {
+          // A forward makes a run in behind: past the deepest defender,
+          // on the far side of the carrier, so a through ball finds him.
+          const inFinalThird = ballX * dir > 6;
+          const deepest = deepestDefender(p.team === 'home' ? 'away' : 'home');
+          if (inFinalThird && deepest && ball.owner && ball.owner.team === p.team) {
+            const ahead = deepest.x + dir * 5;
+            const isRunner = state.runner === null || state.runner === p;
+            if (isRunner) {
+              state.runner = p;
+              p.running = true;
+              tx = ahead;
+              tz = clamp(ballZ + (p.number === 9 ? 7 : -7), -HALFW + 3, HALFW - 3);
+              speed = PLAYER.runSpeed;
+              p.stamina = Math.max(0, p.stamina - PLAYER.sprintDrain * dt * 0.7);
+            }
+          } else {
+            tx += dir * 8;
+            tz = clamp(tz + (p.number === 9 ? 5 : -5), -HALFW + 3, HALFW - 3);
+          }
+        }
+        if (p.role === 'MF') { tx += dir * 4; }
       }
     } else {
       const closest = nearestTo(p.team, ballX, ballZ);
       if (closest === p) {
         tx = ballX; tz = ballZ; speed = PLAYER.sprintSpeed * 0.92;
       } else {
-        tx = p.homeX + attackX * (ballX * 0.35);
+        tx = p.homeX + dir * (ballX * 0.35);
         tz = clamp(p.homeZ * 0.8 + ballZ * 0.25, -HALFW + 3, HALFW - 3);
       }
     }
@@ -212,6 +297,16 @@ export function createWorld(random) {
       return 0;
     }
     ball.freeTimer += dt;
+    // A bending ball turns a little every step, then straightens out.
+    if (ball.curve !== 0) {
+      const sp = Math.hypot(ball.vx, ball.vz);
+      if (sp > 1) {
+        const ang = Math.atan2(ball.vz, ball.vx) + ball.curve * dt;
+        ball.vx = Math.cos(ang) * sp; ball.vz = Math.sin(ang) * sp;
+      }
+      ball.curve *= Math.max(0, 1 - 0.85 * dt);
+      if (Math.abs(ball.curve) < 0.02) ball.curve = 0;
+    }
     ball.x += ball.vx * dt; ball.z += ball.vz * dt;
     ball.y += ball.vy * dt;
     ball.vy -= BALL.gravity * dt;
@@ -225,7 +320,8 @@ export function createWorld(random) {
       const f = Math.max(0, 1 - BALL.friction * dt * 2.4);
       ball.vx *= f; ball.vz *= f;
     }
-    // Goal: crosses the line inside the posts and under the bar.
+    // Goal: crosses the line inside the posts and under the bar. The team
+    // that scores is the one attacking that end this half.
     if (Math.abs(ball.x) >= HALF && Math.abs(ball.z) < PITCH.goalWidth / 2 && ball.y < PITCH.goalHeight) {
       return EVENT_GOAL;
     }
@@ -237,7 +333,7 @@ export function createWorld(random) {
     }
     // Out over the end line: a goal kick, ball to the defending keeper.
     if (Math.abs(ball.x) > HALF + 3) {
-      const defending = ball.x > 0 ? 'away' : 'home';
+      const defending = (ball.x > 0) === (attackX('home') > 0) ? 'away' : 'home';
       const gk = keeperFor(defending);
       ball.x = clamp(ball.x, -HALF + 4, HALF - 4);
       ball.z = clamp(ball.z, -8, 8);
@@ -256,7 +352,10 @@ export function createWorld(random) {
         const d = dist(p.x, p.z, ball.x, ball.z);
         if (d < bestD) { bestD = d; best = p; }
       }
-      if (best) giveBall(best);
+      if (best) {
+        giveBall(best);
+        state.runner = null;
+      }
     }
     return 0;
   }
@@ -267,6 +366,12 @@ export function createWorld(random) {
     if (state.phase === 'kickoff') {
       state.phaseTimer += dt;
       if (state.phaseTimer > 1.1) { state.phase = 'play'; state.phaseTimer = 0; }
+      return 0;
+    }
+    if (state.phase === 'halftime') {
+      state.phaseTimer += dt;
+      for (const p of players) { p.vx = 0; p.vz = 0; }
+      if (state.phaseTimer > HALFTIME_SECONDS) swapEnds();
       return 0;
     }
     if (state.phase === 'goal') {
@@ -281,6 +386,10 @@ export function createWorld(random) {
     }
 
     state.elapsed += dt;
+    if (state.half === 1 && state.elapsed >= HALFTIME_AT) {
+      state.elapsed = HALFTIME_AT;
+      return startHalftime();
+    }
     if (state.elapsed >= MATCH_SECONDS) {
       state.elapsed = MATCH_SECONDS;
       state.phase = 'fulltime';
@@ -299,7 +408,8 @@ export function createWorld(random) {
 
     // Human actions, only with the ball at his feet.
     if (ctrl && ball.owner === ctrl) {
-      if (actions & 1) events |= shoot(ctrl);
+      if (actions & 64) events |= shootCurved(ctrl);
+      else if (actions & 1) events |= shoot(ctrl);
       else if (actions & 2) events |= pass(ctrl, clickTarget);
       else if (clickTarget) events |= pass(ctrl, clickTarget);
     } else if (clickTarget && ctrl) {
@@ -322,6 +432,7 @@ export function createWorld(random) {
     const evRef = { value: 0 };
     for (const p of players) {
       if (p.tackleCd > 0) p.tackleCd -= dt;
+      if (p.dive > 0) p.dive = Math.max(0, p.dive - dt * 1.4);
       if (p === ctrl) continue;
       if (p.role !== 'GK') p.stamina = Math.min(PLAYER.staminaMax, p.stamina + PLAYER.staminaRegen * dt * 0.6);
       aiMove(p, dt, evRef);
@@ -335,7 +446,7 @@ export function createWorld(random) {
 
     const ballEvent = stepBall(dt);
     if (ballEvent === EVENT_GOAL) {
-      const scoringTeam = ball.x > 0 ? 'home' : 'away';
+      const scoringTeam = (ball.x > 0) === (attackX('home') > 0) ? 'home' : 'away';
       if (scoringTeam === 'home') state.scoreHome += 1; else state.scoreAway += 1;
       const shooter = ball.owner;
       state.scorer = shooter || players.find((p) => p.team === scoringTeam && p.role === 'FW');
@@ -343,16 +454,16 @@ export function createWorld(random) {
       state.lastEvent = `GOAL — ${state.scorer ? state.scorer.name : ''}`;
       if (ball.owner) ball.owner.hasBall = false;
       ball.owner = null;
-      ball.vx = 0; ball.vz = 0; ball.vy = 0;
+      ball.vx = 0; ball.vz = 0; ball.vy = 0; ball.curve = 0;
       ball.x = Math.sign(ball.x) * (HALF - 0.6); ball.z = clamp(ball.z, -4, 4); ball.y = 1.2;
       return EVENT_GOAL;
     }
-    if (ballEvent === EVENT_SAVE) events |= EVENT_SAVE;
     if (ballEvent === EVENT_POST) events |= EVENT_POST;
     if (ballEvent === EVENT_OUT) events |= EVENT_OUT;
-    // A keeper smothering a slow ball on his line counts as a save.
-    const gk = keeperFor(ball.x > 0 ? 'away' : 'home');
+    // A keeper smothering a fast ball on his line dives for it: that is a save.
+    const gk = keeperFor((ball.x > 0) === (attackX('home') > 0) ? 'away' : 'home');
     if (ball.owner === null && gk && dist(gk.x, gk.z, ball.x, ball.z) < 1.3 && Math.hypot(ball.vx, ball.vz) > 8) {
+      gk.dive = 1; gk.diveDir = ball.z >= gk.z ? 1 : -1;
       giveBall(gk);
       state.stats.saves += 1;
       events |= EVENT_SAVE;
@@ -368,5 +479,5 @@ export function createWorld(random) {
   }
 
   resetMatch();
-  return { state, resetMatch, resetPositions, step, matchClock, shoot, pass };
+  return { state, resetMatch, resetPositions, step, matchClock, shoot, shootCurved, pass };
 }

@@ -1,4 +1,4 @@
-// SENJA DI TANJUNG — Final Piala Kampung (Node 22, standard library only).
+// SENJA DI TANJUNG v2 — Final Piala Kampung (Node 22, standard library only).
 // The game is this directory's game/ folder: plain static files a desktop
 // browser loads offline (game/index.html, its ES modules, and the Three.js
 // build vendored under game/lib/, no library from a CDN and no network
@@ -9,15 +9,18 @@
 // Play it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// Verified locally 7 Dec 2026: two runs write byte-identical output
-// (dossier.json 548,730 bytes, 4 screenshots of 71-98 KiB each at 1280x480,
-// game/ 696 KiB in 10 files).
+//
+// v2 over v1 (round 1: rank 1000 of 9,305): 7-a-side instead of 5-a-side,
+// two real 45-minute halves with a half-time break and the teams swapping
+// ends, a bending special shot (Tendangan Melengkung, key C) with a visible
+// ball trail, forwards making runs in behind for through balls, and diving
+// keepers.
 //
 // The match: captain Bima Prasetyo #10 leads Garuda Senja against Elang
-// Pantai in a 90-minute 5-a-side final at a sunset coastal pitch in Tanjung
-// Senja. WASD moves, Space shoots, X passes, Shift sprints on stamina, a
-// mouse click passes towards the click. The clock ends the match and a
-// full-time debrief names the Man of the Match.
+// Pantai in a 90-minute 7-a-side final at a sunset coastal pitch in Tanjung
+// Senja. WASD moves, Space shoots, C bends a shot to the far post, X passes,
+// Shift sprints on stamina, a mouse click passes towards the click. The clock
+// ends the match and a full-time debrief names the Man of the Match.
 
 import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { lstatSync, readdirSync } from 'node:fs';

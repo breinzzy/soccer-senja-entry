@@ -34,7 +34,11 @@ export function createHud() {
     els.titlePanel.classList.remove('hidden');
     els.debriefPanel.classList.add('hidden');
     const bestLine = document.getElementById('best-line');
-    if (bestLine) bestLine.textContent = best > 0 ? `Best result so far: ${best}` : 'Final Piala Kampung — one match, 90 minutes, winner takes the cup.';
+    if (bestLine) {
+      bestLine.textContent = best > 0
+        ? `Best result so far: ${best} — 7v7, two 45-minute halves, winner takes the cup.`
+        : 'Final Piala Kampung — 7v7, two 45-minute halves, winner takes the cup.';
+    }
   }
   function showDebrief(state, best) {
     const s = state.stats;
@@ -42,7 +46,7 @@ export function createHud() {
     const homeWin = state.scoreHome > state.scoreAway;
     const draw = state.scoreHome === state.scoreAway;
     els.finalLine.textContent = draw
-      ? 'Imbang di Tanjung Senja — adu penalti lain kali.'
+      ? 'Imbang di Tanjung Senja setelah dua babak — adu penalti lain kali.'
       : homeWin
         ? 'GARUDA SENJA juara Piala Kampung!'
         : 'ELANG PANTAI mencuri piala di Tanjung Senja.';
@@ -63,12 +67,17 @@ export function createHud() {
     els.debriefPanel.classList.add('hidden');
   }
 
+  function periodLabel(state) {
+    if (state.phase === 'fulltime') return 'FULL TIME';
+    if (state.phase === 'halftime') return 'ISTIRAHAT';
+    return state.half === 2 ? 'BABAK 2' : 'BABAK 1';
+  }
+
   function update(state, screen, clockStr) {
     els.scoreHome.textContent = String(state.scoreHome);
     els.scoreAway.textContent = String(state.scoreAway);
     els.clock.textContent = clockStr;
-    els.period.textContent = state.phase === 'fulltime' ? 'FULL TIME'
-      : state.elapsed < 75 ? 'BABAK 1' : 'BABAK 2';
+    els.period.textContent = periodLabel(state);
     const c = state.controlled;
     if (c) {
       const team = TEAMS[c.team];

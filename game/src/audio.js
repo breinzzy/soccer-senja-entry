@@ -97,5 +97,30 @@ export function createAudio() {
     blip(330, 0.9, 'sawtooth', 0.12, 0.1);
   }
 
-  return { ensure, kick, whistle, cheer, goalHorn, setCrowd };
+  // The bending shot whistles past: a rising filtered-noise swish.
+  function swish() {
+    const ac = ensure();
+    if (!ac) return;
+    try {
+      const t = ac.currentTime;
+      const dur = 0.45;
+      const buffer = ac.createBuffer(1, ac.sampleRate * dur, ac.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      const noise = ac.createBufferSource();
+      noise.buffer = buffer;
+      const filter = ac.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(500, t);
+      filter.frequency.exponentialRampToValueAtTime(2600, t + dur);
+      filter.Q.value = 1.4;
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.22, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      noise.connect(filter).connect(gain).connect(ac.destination);
+      noise.start(t);
+    } catch { /* sound is decoration, never a crash */ }
+  }
+
+  return { ensure, kick, whistle, cheer, goalHorn, swish, setCrowd };
 }

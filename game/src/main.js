@@ -1,12 +1,15 @@
-// SENJA DI TANJUNG — Final Piala Kampung. Boot and the one loop: input is
-// read every frame, the world advances in fixed 1/60 s steps, the Three.js
-// renderer paints the pitch and the DOM HUD paints the words. The game moves
-// between four screens: title, play, paused and full time.
-// ?seed=N fixes the match randomness. ?shot=start|play|goal|end (with
+// SENJA DI TANJUNG v2 — Final Piala Kampung. Boot and the one loop: input
+// is read every frame, the world advances in fixed 1/60 s steps, the
+// Three.js renderer paints the pitch and the DOM HUD paints the words. The
+// game moves between five screens: title, play, half-time, paused and full
+// time. ?seed=N fixes the match randomness. ?shot=start|play|goal|end (with
 // &seed=N) stages that scene instead of running the loop, paints it twice
 // and sets window.__shotReady for a screenshot.
 import { BEST_KEY, STEP } from './config.js';
-import { createWorld, EVENT_FULLTIME, EVENT_GOAL, EVENT_KICK, EVENT_OUT, EVENT_PASS, EVENT_POST, EVENT_SAVE, EVENT_TACKLE } from './world.js';
+import {
+  createWorld, EVENT_CURVE, EVENT_FULLTIME, EVENT_GOAL, EVENT_HALFTIME,
+  EVENT_KICK, EVENT_OUT, EVENT_PASS, EVENT_POST, EVENT_SAVE, EVENT_TACKLE,
+} from './world.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, ACTION_REMATCH, ACTION_SHOOT, createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createRenderer } from './render3d.js';
@@ -48,6 +51,7 @@ function saveBest(value) {
 function runShot(name) {
   const scene = stageShot(name, world, hud);
   if (scene.goal) renderer.setExcitement(1);
+  if (scene.trail) renderer.seedTrail(scene.trail);
   hud.update(world.state, scene.screen, world.matchClock());
   let painted = 0;
   function paint() {
@@ -74,7 +78,7 @@ function runGame() {
     accumulator = 0;
     screen = 'play';
     hud.hidePanels();
-    hud.showBanner('KICK-OFF', 'Final Piala Kampung — Garuda Senja vs Elang Pantai');
+    hud.showBanner('KICK-OFF', 'Final Piala Kampung — 7v7 · 2 babak · Garuda Senja vs Elang Pantai');
     audio.ensure();
     audio.setCrowd(0.1);
     audio.whistle(1);
@@ -102,6 +106,18 @@ function runGame() {
       hud.showBanner(`GOOOL! ${s.scorer ? s.scorer.name.toUpperCase() : ''}`, `Garuda Senja ${s.scoreHome} — ${s.scoreAway} Elang Pantai · ${world.matchClock()}`, 2600);
       announce(`Goal. ${s.scoreHome} to ${s.scoreAway}.`);
       window.setTimeout(() => renderer.setExcitement(0.15), 2600);
+    }
+    if (events & EVENT_CURVE) {
+      audio.swish();
+      hud.showBanner('TENDANGAN MELENGKUNG!', 'Bola melengkung ke tiang jauh', 1400);
+      announce('Curved shot — Tendangan Melengkung.');
+    }
+    if (events & EVENT_HALFTIME) {
+      const s = world.state;
+      audio.whistle(2);
+      audio.setCrowd(0.15);
+      hud.showBanner('ISTIRAHAT — BABAK 1 SELESAI', `Garuda Senja ${s.scoreHome} — ${s.scoreAway} Elang Pantai · babak 2 ganti sisi`, 3400);
+      announce('Half time. The teams swap ends.');
     }
     if (events & EVENT_SAVE) { audio.kick(0.5); announce('Saved by the keeper.'); }
     if (events & EVENT_POST) { audio.kick(0.7); hud.showBanner('OFF THE POST!', '', 1200); }

@@ -87,7 +87,7 @@ export function createRenderer(canvas) {
   scene.fog = new THREE.Fog(0xe8804a, 90, 190);
 
   const camera = new THREE.PerspectiveCamera(55, 1280 / 480, 0.1, 400);
-  camera.position.set(0, 25, 35);
+  camera.position.set(0, 27, 37);
 
   const hemi = new THREE.HemisphereLight(0xffe0b3, 0x2a6b3c, 0.9);
   scene.add(hemi);
@@ -350,6 +350,47 @@ export function createRenderer(canvas) {
   ballMesh.castShadow = true;
   scene.add(ballMesh);
 
+  // The ball's trail: a dotted ribbon behind a fast ball, so a pass that
+  // travels and a shot that rises both read at speed in a still frame.
+  const TRAIL_N = 12;
+  const trailDots = [];
+  for (let i = 0; i < TRAIL_N; i += 1) {
+    const dot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 10, 8),
+      new THREE.MeshBasicMaterial({ color: PALETTE.trail, transparent: true, opacity: 0 }),
+    );
+    scene.add(dot);
+    trailDots.push(dot);
+  }
+  const trailPoints = [];
+  function seedTrail(points) {
+    trailPoints.length = 0;
+    for (const p of points) trailPoints.push({ x: p[0], y: p[1] ?? 0.55, z: p[2] });
+  }
+  function updateTrail(ballState) {
+    const speed = Math.hypot(ballState.vx, ballState.vz);
+    const flying = ballState.owner === null && (speed > 6 || ballState.y > 1.2);
+    if (flying) {
+      trailPoints.push({ x: ballState.x, y: ballState.y, z: ballState.z });
+      while (trailPoints.length > TRAIL_N) trailPoints.shift();
+    } else if (trailPoints.length > 0) {
+      trailPoints.shift();
+    }
+    for (let i = 0; i < TRAIL_N; i += 1) {
+      const dot = trailDots[i];
+      if (i < trailPoints.length) {
+        const pt = trailPoints[i];
+        const f = (i + 1) / trailPoints.length;
+        dot.position.set(pt.x, pt.y, pt.z);
+        dot.material.opacity = 0.18 + 0.6 * f;
+        dot.scale.setScalar(0.7 + 0.7 * f);
+        dot.visible = true;
+      } else {
+        dot.visible = false;
+      }
+    }
+  }
+
   let excitement = 0;
   let time = 0;
 
@@ -378,8 +419,9 @@ export function createRenderer(canvas) {
     time += dt;
     const ball = state.ball;
     // Broadcast camera: high, behind the play, eased towards the ball.
+    // Wide enough for seven-a-side: the whole shape stays in frame.
     const targetX = ball.x * 0.42;
-    const want = new THREE.Vector3(targetX, 25, 35);
+    const want = new THREE.Vector3(targetX, 27, 37);
     camera.position.lerp(want, 0.06);
     camera.lookAt(ball.x * 0.5, 0, ball.z * 0.25);
     // Crowd jumps when excitement is high.
@@ -417,16 +459,24 @@ export function createRenderer(canvas) {
       mesh.armR.rotation.x = Math.sin(mesh.phase) * swing * 0.7;
       mesh.group.position.set(p.x, 0, p.z);
       mesh.group.rotation.y = -p.facing + Math.PI / 2;
+      // A diving keeper leans hard sideways, off the ground.
+      if (p.dive > 0) {
+        mesh.group.rotation.z = p.diveDir * p.dive * 0.85;
+        mesh.group.position.y = p.dive * 0.3;
+      } else {
+        mesh.group.rotation.z = 0;
+      }
       const isControlled = state.controlled === p;
       mesh.ring.visible = isControlled;
       mesh.label.visible = isControlled || p.role === 'GK';
       if (isControlled) mesh.ring.rotation.z = time * 1.5;
     }
-    // Ball: spin with its travel, shadow glued to the grass.
+    // Ball: spin with its travel, shadow glued to the grass, trail behind.
     const ballSpeed = Math.hypot(ball.vx, ball.vz);
     ballMesh.position.set(ball.x, ball.y, ball.z);
     ballMesh.rotation.x += (ball.vz * dt) / 0.55;
     ballMesh.rotation.z -= (ball.vx * dt) / 0.55;
+    updateTrail(ball);
     ballShadow.position.set(ball.x, 0.03, ball.z);
     const shadowScale = Math.max(0.45, 1 - (ball.y - 0.55) * 0.16);
     ballShadow.scale.setScalar(shadowScale);
@@ -440,6 +490,7 @@ export function createRenderer(canvas) {
     render,
     resize,
     screenToPitch,
+    seedTrail,
     setExcitement(v) { excitement = v; },
     get canvas() { return canvas; },
   };
