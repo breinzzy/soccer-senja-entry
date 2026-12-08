@@ -7,9 +7,10 @@
 // and sets window.__shotReady for a screenshot.
 import { BEST_KEY, STEP } from './config.js';
 import {
-  createWorld, EVENT_CURVE, EVENT_FULLTIME, EVENT_GOAL, EVENT_HALFTIME,
+  createWorld, EVENT_CHIP, EVENT_CURVE, EVENT_DRIVEN, EVENT_FULLTIME, EVENT_GOAL, EVENT_HALFTIME,
   EVENT_KICK, EVENT_OUT, EVENT_PASS, EVENT_POST, EVENT_SAVE, EVENT_TACKLE,
 } from './world.js';
+import { specialBanner } from './specials.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, ACTION_REMATCH, ACTION_SHOOT, createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createRenderer } from './render3d.js';
@@ -109,8 +110,21 @@ function runGame() {
     }
     if (events & EVENT_CURVE) {
       audio.swish();
-      hud.showBanner('TENDANGAN MELENGKUNG!', 'Bola melengkung ke tiang jauh', 1400);
+      const b = specialBanner('curve');
+      hud.showBanner(b.title, b.sub, 1400);
       announce('Curved shot — Tendangan Melengkung.');
+    }
+    if (events & EVENT_CHIP) {
+      audio.swish();
+      const b = specialBanner('chip');
+      hud.showBanner(b.title, b.sub, 1600);
+      announce('Chip shot — Tendangan Chip, lob over the keeper.');
+    }
+    if (events & EVENT_DRIVEN) {
+      audio.kick(1);
+      const b = specialBanner('driven');
+      hud.showBanner(b.title, b.sub, 1600);
+      announce('Driven shot — Tembakan Keras, flat and fast.');
     }
     if (events & EVENT_HALFTIME) {
       const s = world.state;

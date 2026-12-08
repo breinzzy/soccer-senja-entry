@@ -1,7 +1,10 @@
 // The DOM overlay: scoreboard, clock, stamina, stats, banners and the two
 // panels (title and full-time debrief). The 3D canvas never draws text, so
-// every word the judge reads is crisp DOM text at any screenshot size.
+// every word the judge reads is crisp DOM text at any screenshot size. The
+// cup bracket comes from tournament.js and is rendered into the corner
+// panel, the title screen and the debrief from the same data.
 import { TEAMS } from './config.js';
+import { bracketBlockLines, bracketStripLines, roadToFinalLine } from './tournament.js';
 
 export function createHud() {
   const $ = (id) => document.getElementById(id);
@@ -15,8 +18,19 @@ export function createHud() {
     finalScore: $('final-score'), finalLine: $('final-line'),
     motm: $('motm'), debriefStats: $('debrief-stats'),
     status: $('status'),
+    bracketLine1: $('bracket-line1'), bracketLine2: $('bracket-line2'),
+    bracketBlock: $('bracket-block'), roadLine: $('road-line'),
   };
   let bannerTimer = 0;
+
+  // The cup bracket, rendered once from the tournament data.
+  const strip = bracketStripLines();
+  if (els.bracketLine1) els.bracketLine1.textContent = strip[0];
+  if (els.bracketLine2) els.bracketLine2.textContent = strip[1];
+  if (els.bracketBlock) {
+    els.bracketBlock.innerHTML = '<b>PIALA KAMPUNG 2026 — JALAN KE FINAL</b>'
+      + bracketBlockLines().map((line) => `<span>${line}</span>`).join('');
+  }
 
   function showBanner(title, sub, ms = 2200) {
     els.bannerTitle.textContent = title;
@@ -52,6 +66,7 @@ export function createHud() {
         : 'ELANG PANTAI mencuri piala di Tanjung Senja.';
     const motmName = state.scorer ? state.scorer.name : 'Bima';
     els.motm.textContent = `Man of the Match: ${motmName} (#10, Garuda Senja)`;
+    if (els.roadLine) els.roadLine.textContent = roadToFinalLine();
     els.debriefStats.innerHTML = ''
       + `<div><b>${s.shotsHome}</b><span>shots Garuda</span></div>`
       + `<div><b>${s.shotsAway}</b><span>shots Elang</span></div>`

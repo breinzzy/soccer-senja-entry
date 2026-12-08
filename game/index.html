@@ -25,12 +25,27 @@
   #stats-bar span { padding: 6px 10px; font-size: 13px; font-weight: 700; }
   #rules-strip { position: fixed; left: 50%; transform: translateX(-50%); bottom: 8px; padding: 5px 14px; font-size: 13px; font-weight: 600; z-index: 5; white-space: nowrap; }
   #rules-strip b { color: #ffd166; }
-  #banner { position: fixed; left: 50%; top: 28%; transform: translate(-50%, -50%); text-align: center; z-index: 6; padding: 12px 34px; }
+  /* A small strip under the scoreboard, never over the middle of the
+     pitch: a goal moment stays visible while its name is announced. */
+  #banner { position: fixed; left: 50%; top: 66px; transform: translateX(-50%); text-align: center; z-index: 6; padding: 5px 18px; white-space: nowrap; }
   #game-title { position: fixed; top: 10px; left: 12px; padding: 6px 12px; font-size: 14px; font-weight: 800; letter-spacing: 1px; z-index: 5; }
   #game-title span { color: #ffd166; }
-  #banner-title { font-size: 54px; font-weight: 900; color: #ffd166; text-shadow: 0 3px 0 #7a2f23; letter-spacing: 1px; }
-  #banner-sub { font-size: 17px; font-weight: 700; margin-top: 4px; }
+  #banner-title { font-size: 26px; font-weight: 900; color: #ffd166; text-shadow: 0 2px 0 #7a2f23; letter-spacing: 1px; }
+  #banner-sub { font-size: 13px; font-weight: 700; margin-top: 1px; }
+  /* The cup bracket sits over the sky in the top-right corner, readable in
+     every screenshot without ever covering the pitch. */
+  #bracket-panel { position: fixed; top: 10px; right: 12px; padding: 6px 10px; font-size: 12px; line-height: 1.4; text-align: right; z-index: 5; width: 300px; }
+  #bracket-panel b { display: block; color: #ffd166; font-size: 12px; letter-spacing: 1px; }
+  #bracket-panel span { display: block; color: #e8ebf2; }
+  .bracket { background: rgba(244, 246, 238, 0.08); border: 1px solid rgba(244, 246, 238, 0.2); border-radius: 8px; padding: 8px 12px; margin: 10px 0 4px; font-size: 14px; line-height: 1.55; text-align: left; }
+  .bracket b { display: block; color: #ffd166; text-align: center; margin-bottom: 2px; }
+  .bracket span { display: block; }
+  #road-line { font-size: 13px; color: #c8cdd8; }
   .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 20, 0.45); z-index: 8; }
+  /* The full-time debrief dims the pitch less, so the game stays visible
+     around the narrower card. */
+  .overlay.light { background: rgba(8, 10, 20, 0.28); }
+  #debrief-panel .card { width: 480px; }
   .card { width: 620px; max-width: 92vw; padding: 22px 28px 18px; text-align: center; }
   .card h1 { margin: 0 0 4px; font-size: 40px; color: #ffd166; letter-spacing: 1px; }
   .card h2 { margin: 0 0 8px; font-size: 30px; color: #ffd166; }
@@ -54,6 +69,8 @@
 
 <div id="game-title" class="panel">SENJA DI TANJUNG <span>· Final Piala Kampung</span></div>
 
+<div id="bracket-panel" class="panel"><b>PIALA KAMPUNG 2026</b><span id="bracket-line1"></span><span id="bracket-line2"></span></div>
+
 <div id="scoreboard" class="panel">
   <span class="team home">GARUDA SENJA</span>
   <span class="score"><span id="score-home">0</span> – <span id="score-away">0</span></span>
@@ -74,7 +91,7 @@
   <span id="stat-saves" class="panel">Saves 0</span>
 </div>
 
-<div id="rules-strip" class="panel"><b>WASD</b> gerak &nbsp;·&nbsp; <b>Space</b> tembak &nbsp;·&nbsp; <b>C</b> tendangan melengkung &nbsp;·&nbsp; <b>X</b> umpan &nbsp;·&nbsp; <b>Shift</b> sprint (stamina) &nbsp;·&nbsp; <b>Klik</b> umpan ke arah klik &nbsp;·&nbsp; <b>P</b> jeda &nbsp;·&nbsp; 7v7, 2 babak 45 menit, gol terbanyak juara</div>
+<div id="rules-strip" class="panel"><b>WASD</b> gerak &nbsp;·&nbsp; <b>Space</b> tembak &nbsp;·&nbsp; <b>C</b> melengkung &nbsp;·&nbsp; <b>V</b> chip/lob &nbsp;·&nbsp; <b>B</b> tembakan keras &nbsp;·&nbsp; <b>X</b> umpan &nbsp;·&nbsp; <b>Shift</b> sprint (stamina) &nbsp;·&nbsp; <b>Klik</b> umpan ke arah klik &nbsp;·&nbsp; <b>P</b> jeda &nbsp;·&nbsp; 7v7, 2 babak 45 menit, gol terbanyak juara</div>
 
 <div id="banner" class="panel hidden"><div id="banner-title">GOOOL!</div><div id="banner-sub"></div></div>
 
@@ -82,19 +99,21 @@
   <div class="card panel">
     <h1>SENJA DI TANJUNG</h1>
     <div class="sub">Final Piala Kampung · Lapangan Tanjung Senja · sunset, floodlights on</div>
-    <p>Captain <b>Bima Prasetyo #10</b> leads Garuda Senja against Elang Pantai. Two 45-minute halves of 7-a-side under the lights — build the move, send a forward on a run, and bend one in with <b>Tendangan Melengkung</b> before the whistle.</p>
-    <p class="controls"><b>WASD / arrows</b> move &nbsp;·&nbsp; <b>Space</b> shoot (it rises) &nbsp;·&nbsp; <b>C</b> curved shot (it bends) &nbsp;·&nbsp; <b>X</b> pass &nbsp;·&nbsp; <b>Shift</b> sprint, drains stamina &nbsp;·&nbsp; <b>Click</b> pass towards the click &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> rematch</p>
+    <p>Captain <b>Bima Prasetyo #10</b> leads Garuda Senja against Elang Pantai. Two 45-minute halves of 7-a-side under the lights — build the move, send a forward on a run, and finish it with <b>Tendangan Melengkung</b> (C), a <b>Chip</b> over the keeper (V) or a flat <b>Tembakan Keras</b> (B) before the whistle.</p>
+    <div id="bracket-block" class="bracket"></div>
+    <p class="controls"><b>WASD / arrows</b> move &nbsp;·&nbsp; <b>Space</b> shoot (it rises) &nbsp;·&nbsp; <b>C</b> curved shot (it bends) &nbsp;·&nbsp; <b>V</b> chip/lob (it drops) &nbsp;·&nbsp; <b>B</b> driven shot (flat, fast) &nbsp;·&nbsp; <b>X</b> pass &nbsp;·&nbsp; <b>Shift</b> sprint, drains stamina &nbsp;·&nbsp; <b>Click</b> pass towards the click &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> rematch</p>
     <p id="best-line">Final Piala Kampung — 7v7, two 45-minute halves, winner takes the cup.</p>
     <div class="prompt">Press Space or click to kick off</div>
   </div>
 </div>
 
-<div id="debrief-panel" class="overlay hidden">
+<div id="debrief-panel" class="overlay light hidden">
   <div class="card panel">
     <h2>FULL TIME</h2>
     <div class="sub" id="final-score">0 — 0</div>
     <p id="final-line"></p>
     <p id="motm"></p>
+    <p id="road-line"></p>
     <div id="debrief-stats"></div>
     <div class="prompt">Press R for a rematch</div>
   </div>

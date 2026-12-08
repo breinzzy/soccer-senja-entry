@@ -33,6 +33,15 @@ export const BALL = {
   curveShotArc: 4.6,
 };
 
+// v3 special shots (see src/specials.js): chip lobs over the keeper, the
+// driven shot is the fastest flat ball in the game.
+export const SPECIALS = {
+  chipSpeed: 20,
+  chipArc: 9,
+  drivenSpeed: 32,
+  drivenArc: 0.9,
+};
+
 export const TEAMS = {
   home: {
     id: 'home',

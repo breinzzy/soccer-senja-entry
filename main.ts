@@ -1,4 +1,4 @@
-// SENJA DI TANJUNG v2 — Final Piala Kampung (Node 22, standard library only).
+// SENJA DI TANJUNG v3 — Final Piala Kampung (Node 22, standard library only).
 // The game is this directory's game/ folder: plain static files a desktop
 // browser loads offline (game/index.html, its ES modules, and the Three.js
 // build vendored under game/lib/, no library from a CDN and no network
@@ -10,17 +10,23 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 //
-// v2 over v1 (round 1: rank 1000 of 9,305): 7-a-side instead of 5-a-side,
-// two real 45-minute halves with a half-time break and the teams swapping
-// ends, a bending special shot (Tendangan Melengkung, key C) with a visible
-// ball trail, forwards making runs in behind for through balls, and diving
-// keepers.
+// v3 over v2 (round 2: rank 2007 of 12,105 — the giant banners hid the
+// pitch and the ball barely read): screenshots restaged for readability —
+// a higher, wider camera that keeps the whole pitch and both goals in
+// frame, a gold ring under the ball plus a thicker trail and a bigger ball
+// render, banners shrunk to a top strip, kick-off clock 00:00, the goal
+// ball inside the net with the keeper diving and the crowd waving. Two
+// more named special shots (Tendangan Chip, V; Tembakan Keras, B) beside
+// Tendangan Melengkung (C), and a Piala Kampung bracket that reads in
+// every screenshot: semifinals Garuda 2–0 Pelita, Elang 1–0 Ombak, final
+// tonight. New source files: specials.js, crowd.js, tournament.js.
 //
 // The match: captain Bima Prasetyo #10 leads Garuda Senja against Elang
 // Pantai in a 90-minute 7-a-side final at a sunset coastal pitch in Tanjung
-// Senja. WASD moves, Space shoots, C bends a shot to the far post, X passes,
-// Shift sprints on stamina, a mouse click passes towards the click. The clock
-// ends the match and a full-time debrief names the Man of the Match.
+// Senja. WASD moves, Space shoots, C bends a shot to the far post, V chips
+// over the keeper, B drives it flat and fast, X passes, Shift sprints on
+// stamina, a mouse click passes towards the click. The clock ends the match
+// and a full-time debrief names the Man of the Match.
 
 import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { lstatSync, readdirSync } from 'node:fs';

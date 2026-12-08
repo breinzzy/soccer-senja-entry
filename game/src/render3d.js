@@ -1,8 +1,10 @@
 // Drawing only: a Three.js sunset pitch at Tanjung — striped grass, marked
 // areas, two goals with nets, floodlights, bamboo stands full of crowd, the
-// sea behind the east goal and palm trees. The camera rides high behind the
-// play and follows the ball, broadcast style.
+// sea behind the east goal and palm trees. The camera rides high and wide
+// and follows the ball gently, broadcast style, so the whole pitch and both
+// goals stay in frame and the ball always reads.
 import { PALETTE, PITCH } from './config.js';
+import { crowdJumpY } from './crowd.js';
 
 const HALF = PITCH.length / 2;
 const HALFW = PITCH.width / 2;
@@ -86,8 +88,8 @@ export function createRenderer(canvas) {
   scene.background = skyTexture();
   scene.fog = new THREE.Fog(0xe8804a, 90, 190);
 
-  const camera = new THREE.PerspectiveCamera(55, 1280 / 480, 0.1, 400);
-  camera.position.set(0, 27, 37);
+  const camera = new THREE.PerspectiveCamera(60, 1280 / 480, 0.1, 400);
+  camera.position.set(0, 36, 52);
 
   const hemi = new THREE.HemisphereLight(0xffe0b3, 0x2a6b3c, 0.9);
   scene.add(hemi);
@@ -245,13 +247,14 @@ export function createRenderer(canvas) {
   const terrace = new THREE.Mesh(new THREE.BoxGeometry(PITCH.length + 16, 1.2, 6), standMat);
   terrace.position.set(0, 0.6, HALFW + 16);
   scene.add(terrace);
-  // Floodlight towers, well outside the frame's corners.
+  // Floodlight towers, well outside the frame's corners — the near ones
+  // used to jut into the bottom-right corner as a white slab.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 13, 8), new THREE.MeshLambertMaterial({ color: 0x3a3f4a }));
-    pole.position.set(sx * (HALF + 14), 6.5, sz * (HALFW + 16));
+    pole.position.set(sx * (HALF + 26), 6.5, sz * (HALFW + 28));
     scene.add(pole);
     const head = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.6, 0.6), new THREE.MeshBasicMaterial({ color: PALETTE.floodlight }));
-    head.position.set(sx * (HALF + 14), 13.4, sz * (HALFW + 16));
+    head.position.set(sx * (HALF + 26), 13.4, sz * (HALFW + 28));
     head.lookAt(0, 0, 0);
     scene.add(head);
   }
@@ -279,12 +282,23 @@ export function createRenderer(canvas) {
   // ---- players and ball ----
   const playerMeshes = new Map();
   const ballShadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.75, 20),
+    new THREE.CircleGeometry(0.95, 20),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32 }),
   );
   ballShadow.rotation.x = -Math.PI / 2;
   ballShadow.position.y = 0.03;
   scene.add(ballShadow);
+
+  // A gold ring on the grass under the ball, pulsing gently: the ball's
+  // position reads at a glance even when it is small, fast or at a
+  // controlled player's feet.
+  const ballRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.15, 1.5, 40),
+    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.8, side: THREE.DoubleSide }),
+  );
+  ballRing.rotation.x = -Math.PI / 2;
+  ballRing.position.y = 0.04;
+  scene.add(ballRing);
 
   function buildPlayer(p, team) {
     const g = new THREE.Group();
@@ -348,15 +362,18 @@ export function createRenderer(canvas) {
     new THREE.MeshLambertMaterial({ map: ballTexture() }),
   );
   ballMesh.castShadow = true;
+  // The ball renders bigger than its physics radius, so it reads at speed
+  // in a still frame; the world still simulates the 0.55 ball.
+  ballMesh.scale.setScalar(1.6);
   scene.add(ballMesh);
 
   // The ball's trail: a dotted ribbon behind a fast ball, so a pass that
   // travels and a shot that rises both read at speed in a still frame.
-  const TRAIL_N = 12;
+  const TRAIL_N = 16;
   const trailDots = [];
   for (let i = 0; i < TRAIL_N; i += 1) {
     const dot = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 10, 8),
+      new THREE.SphereGeometry(0.5, 10, 8),
       new THREE.MeshBasicMaterial({ color: PALETTE.trail, transparent: true, opacity: 0 }),
     );
     scene.add(dot);
@@ -382,8 +399,8 @@ export function createRenderer(canvas) {
         const pt = trailPoints[i];
         const f = (i + 1) / trailPoints.length;
         dot.position.set(pt.x, pt.y, pt.z);
-        dot.material.opacity = 0.18 + 0.6 * f;
-        dot.scale.setScalar(0.7 + 0.7 * f);
+        dot.material.opacity = 0.35 + 0.6 * f;
+        dot.scale.setScalar(0.9 + 0.8 * f);
         dot.visible = true;
       } else {
         dot.visible = false;
@@ -418,22 +435,22 @@ export function createRenderer(canvas) {
   function render(state, screen, dt) {
     time += dt;
     const ball = state.ball;
-    // Broadcast camera: high, behind the play, eased towards the ball.
-    // Wide enough for seven-a-side: the whole shape stays in frame.
-    const targetX = ball.x * 0.42;
-    const want = new THREE.Vector3(targetX, 27, 37);
+    // Broadcast camera: high and wide, eased gently towards the ball, so
+    // the whole pitch and both goals stay in frame at any moment. The
+    // follow is deliberately light: chasing the ball is what pushed the
+    // far goal out of frame in v2.
+    const targetX = ball.x * 0.25;
+    const want = new THREE.Vector3(targetX, 36, 52);
     camera.position.lerp(want, 0.06);
-    camera.lookAt(ball.x * 0.5, 0, ball.z * 0.25);
-    // Crowd jumps when excitement is high.
+    camera.lookAt(ball.x * 0.3, 0, ball.z * 0.2);
+    // Crowd jumps when excitement is high — a wave sweeps the stand.
     const dummy = new THREE.Object3D();
     for (const crowd of crowdMeshes) {
       for (let i = 0; i < crowd.count; i += 1) {
         const idx = (crowd.offset || 0) + i;
         const row = Math.floor(idx / 40);
         const cx = -PITCH.length / 2 - 4 + (idx % 40) * ((PITCH.length + 8) / 40);
-        const jump = excitement > 0.05
-          ? Math.abs(Math.sin(time * 9 + idx * 0.7)) * excitement * 1.1
-          : Math.sin(time * 1.4 + idx) * 0.05;
+        const jump = crowdJumpY(excitement, time, idx);
         dummy.position.set(cx, crowd.base + row * 0.35 + jump, crowd.standZ + 1.8 + row * 1.4);
         dummy.updateMatrix();
         crowd.inst.setMatrixAt(i, dummy.matrix);
@@ -471,12 +488,16 @@ export function createRenderer(canvas) {
       mesh.label.visible = isControlled || p.role === 'GK';
       if (isControlled) mesh.ring.rotation.z = time * 1.5;
     }
-    // Ball: spin with its travel, shadow glued to the grass, trail behind.
+    // Ball: spin with its travel, shadow glued to the grass, gold ring
+    // marking its spot, trail behind.
     const ballSpeed = Math.hypot(ball.vx, ball.vz);
     ballMesh.position.set(ball.x, ball.y, ball.z);
     ballMesh.rotation.x += (ball.vz * dt) / 0.55;
     ballMesh.rotation.z -= (ball.vx * dt) / 0.55;
     updateTrail(ball);
+    ballRing.position.set(ball.x, 0.04, ball.z);
+    ballRing.material.opacity = 0.55 + 0.25 * Math.sin(time * 5);
+    ballRing.scale.setScalar(1 + 0.08 * Math.sin(time * 5));
     ballShadow.position.set(ball.x, 0.03, ball.z);
     const shadowScale = Math.max(0.45, 1 - (ball.y - 0.55) * 0.16);
     ballShadow.scale.setScalar(shadowScale);

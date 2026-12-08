@@ -1,8 +1,9 @@
 // Keyboard and mouse, nothing else: WASD or arrows to move, Space to shoot,
-// C for the bending special shot, X to pass, Shift to sprint, P to pause, R
-// for a rematch. A mouse click on the pitch passes towards the click, or
-// shoots when the click is inside the opponents' box. The world reads this
-// snapshot once per fixed step.
+// C for the bending special shot, V to chip over the keeper, B for the flat
+// driven rocket, X to pass, Shift to sprint, P to pause, R for a rematch.
+// A mouse click on the pitch passes towards the click, or shoots when the
+// click is inside the opponents' box. The world reads this snapshot once
+// per fixed step.
 export const ACTION_SHOOT = 1;
 export const ACTION_PASS = 2;
 export const ACTION_SPRINT = 4;
@@ -10,6 +11,8 @@ export const ACTION_CONFIRM = 8;
 export const ACTION_PAUSE = 16;
 export const ACTION_REMATCH = 32;
 export const ACTION_CURVE = 64;
+export const ACTION_CHIP = 128;
+export const ACTION_DRIVEN = 256;
 
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up',
@@ -18,6 +21,8 @@ const KEYS = {
   KeyD: 'right', ArrowRight: 'right',
   Space: 'shoot',
   KeyC: 'curve',
+  KeyV: 'chip',
+  KeyB: 'driven',
   KeyX: 'pass',
   ShiftLeft: 'sprint', ShiftRight: 'sprint',
   KeyP: 'pause', Escape: 'pause',
@@ -34,7 +39,7 @@ export function createInput(canvas) {
   function onKeyDown(event) {
     const action = KEYS[event.code];
     if (!action) return;
-    if (action === 'shoot' || action === 'curve' || action === 'confirm' || action === 'pause' || action === 'rematch') {
+    if (action === 'shoot' || action === 'curve' || action === 'chip' || action === 'driven' || action === 'confirm' || action === 'pause' || action === 'rematch') {
       event.preventDefault();
     }
     if (!event.repeat) pressed.add(action);
@@ -69,6 +74,8 @@ export function createInput(canvas) {
     let actions = 0;
     if (pressed.has('shoot')) actions |= ACTION_SHOOT;
     if (pressed.has('curve')) actions |= ACTION_CURVE;
+    if (pressed.has('chip')) actions |= ACTION_CHIP;
+    if (pressed.has('driven')) actions |= ACTION_DRIVEN;
     if (pressed.has('pass')) actions |= ACTION_PASS;
     if (pressed.has('confirm')) actions |= ACTION_CONFIRM;
     if (pressed.has('pause')) actions |= ACTION_PAUSE;

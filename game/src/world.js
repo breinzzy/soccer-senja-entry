@@ -1,10 +1,14 @@
 // The match itself, with no drawing and no browser in it: 7-a-side soccer
 // on a 68 by 44 pitch, two real 45-minute halves with a half-time break and
 // the teams swapping ends, a ball with height, gravity and bend, stamina,
-// passing, through-ball runs, pressing, tackles, diving keepers, and a clock
-// that ends the match. step() advances one fixed step and returns what
-// happened as bit flags.
+// passing, through-ball runs, pressing, tackles, diving keepers, three named
+// special shots (curve, chip, driven — see specials.js), and a clock that
+// ends the match. step() advances one fixed step and returns what happened
+// as bit flags.
 import { BALL, HALFTIME_AT, HALFTIME_SECONDS, MATCH_SECONDS, PITCH, PLAYER, TEAMS } from './config.js';
+import { computeChipShot, computeDrivenShot, EVENT_CHIP, EVENT_DRIVEN } from './specials.js';
+
+export { EVENT_CHIP, EVENT_DRIVEN } from './specials.js';
 
 export const EVENT_KICK = 1;
 export const EVENT_PASS = 2;
@@ -168,6 +172,28 @@ export function createWorld(random) {
     return EVENT_KICK | EVENT_CURVE;
   }
 
+  // Tendangan Chip (V): a lob over the keeper that drops under the bar.
+  // Best from the edge of the box, where the keeper cannot reach the drop.
+  function shootChip(shooter) {
+    const shot = computeChipShot(shooter, goalX(shooter.team), random);
+    looseBall(shot.vx, shot.vz, shot.vy);
+    ball.curve = shot.curve;
+    state.scorer = shooter;
+    if (shooter.team === 'home') state.stats.shotsHome += 1; else state.stats.shotsAway += 1;
+    return EVENT_KICK | EVENT_CHIP;
+  }
+
+  // Tembakan Keras (B): a flat rocket at the corner, too fast for the
+  // keeper to set himself. No arc, no bend — pure pace along the grass.
+  function shootDriven(shooter) {
+    const shot = computeDrivenShot(shooter, goalX(shooter.team), random);
+    looseBall(shot.vx, shot.vz, shot.vy);
+    ball.curve = shot.curve;
+    state.scorer = shooter;
+    if (shooter.team === 'home') state.stats.shotsHome += 1; else state.stats.shotsAway += 1;
+    return EVENT_KICK | EVENT_DRIVEN;
+  }
+
   function pass(from, target) {
     const mates = players.filter((p) => p.team === from.team && p !== from && p.role !== 'GK');
     let best = null; let bestScore = -Infinity;
@@ -312,8 +338,16 @@ export function createWorld(random) {
     ball.vy -= BALL.gravity * dt;
     if (ball.y < BALL.radius) {
       ball.y = BALL.radius;
-      ball.vy = Math.abs(ball.vy) > 2 ? -ball.vy * 0.42 : 0;
-      ball.vx *= 0.82; ball.vz *= 0.82;
+      if (Math.abs(ball.vy) > 2) {
+        // A real bounce off the grass: lose some vertical and horizontal pace.
+        ball.vy = -ball.vy * 0.42;
+        ball.vx *= 0.82; ball.vz *= 0.82;
+      } else {
+        // Rolling along the grass: keep rolling, friction alone slows it.
+        // (v2 charged the bounce penalty every step while rolling, so any
+        // low ball — a pass, a driven shot — died a few units out.)
+        ball.vy = 0;
+      }
     }
     const sp = Math.hypot(ball.vx, ball.vz);
     if (sp > 0.1) {
@@ -409,6 +443,8 @@ export function createWorld(random) {
     // Human actions, only with the ball at his feet.
     if (ctrl && ball.owner === ctrl) {
       if (actions & 64) events |= shootCurved(ctrl);
+      else if (actions & 128) events |= shootChip(ctrl);
+      else if (actions & 256) events |= shootDriven(ctrl);
       else if (actions & 1) events |= shoot(ctrl);
       else if (actions & 2) events |= pass(ctrl, clickTarget);
       else if (clickTarget) events |= pass(ctrl, clickTarget);
@@ -479,5 +515,5 @@ export function createWorld(random) {
   }
 
   resetMatch();
-  return { state, resetMatch, resetPositions, step, matchClock, shoot, shootCurved, pass };
+  return { state, resetMatch, resetPositions, step, matchClock, shoot, shootCurved, shootChip, shootDriven, pass };
 }
