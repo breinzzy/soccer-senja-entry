@@ -1,5 +1,5 @@
-// SENJA DI TANJUNG v2 — Final Piala Kampung. Boot and the one loop: input
-// is read every frame, the world advances in fixed 1/60 s steps, the
+// PRIMERA — Living Form v4: Sunday League Final. Boot and the one loop:
+// input is read every frame, the world advances in fixed 1/60 s steps, the
 // Three.js renderer paints the pitch and the DOM HUD paints the words. The
 // game moves between five screens: title, play, half-time, paused and full
 // time. ?seed=N fixes the match randomness. ?shot=start|play|goal|end (with
@@ -7,7 +7,7 @@
 // and sets window.__shotReady for a screenshot.
 import { BEST_KEY, STEP } from './config.js';
 import {
-  createWorld, EVENT_CHIP, EVENT_CURVE, EVENT_DRIVEN, EVENT_FULLTIME, EVENT_GOAL, EVENT_HALFTIME,
+  createWorld, EVENT_CHIP, EVENT_CURVE, EVENT_DRIVEN, EVENT_FOUL, EVENT_FULLTIME, EVENT_GOAL, EVENT_HALFTIME,
   EVENT_KICK, EVENT_OUT, EVENT_PASS, EVENT_POST, EVENT_SAVE, EVENT_TACKLE,
 } from './world.js';
 import { specialBanner } from './specials.js';
@@ -79,11 +79,11 @@ function runGame() {
     accumulator = 0;
     screen = 'play';
     hud.hidePanels();
-    hud.showBanner('KICK-OFF', 'Final Piala Kampung — 7v7 · 2 babak · Garuda Senja vs Elang Pantai');
+    hud.showBanner('KICK-OFF', 'Sunday League Cup Final — Muddy Boots FC vs Sunday Rovers · 7v7, two 45-minute halves');
     audio.ensure();
     audio.setCrowd(0.1);
     audio.whistle(1);
-    announce('Playing. Garuda Senja versus Elang Pantai.');
+    announce('Playing. Muddy Boots FC versus Sunday Rovers.');
   }
 
   function endGame() {
@@ -95,7 +95,7 @@ function runGame() {
       saveBest(best);
     }
     hud.showDebrief(world.state, best);
-    announce(`Full time. Garuda Senja ${world.state.scoreHome}, Elang Pantai ${world.state.scoreAway}.`);
+    announce(`Full time. Muddy Boots FC ${world.state.scoreHome}, Sunday Rovers ${world.state.scoreAway}.`);
   }
 
   function handleEvents(events) {
@@ -104,7 +104,7 @@ function runGame() {
       audio.cheer();
       audio.goalHorn();
       renderer.setExcitement(1);
-      hud.showBanner(`GOOOL! ${s.scorer ? s.scorer.name.toUpperCase() : ''}`, `Garuda Senja ${s.scoreHome} — ${s.scoreAway} Elang Pantai · ${world.matchClock()}`, 2600);
+      hud.showBanner(`GOAL! ${s.scorer ? s.scorer.name.toUpperCase() : ''}`, `Muddy Boots FC ${s.scoreHome} — ${s.scoreAway} Sunday Rovers · ${world.matchClock()}`, 2600);
       announce(`Goal. ${s.scoreHome} to ${s.scoreAway}.`);
       window.setTimeout(() => renderer.setExcitement(0.15), 2600);
     }
@@ -112,25 +112,30 @@ function runGame() {
       audio.swish();
       const b = specialBanner('curve');
       hud.showBanner(b.title, b.sub, 1400);
-      announce('Curved shot — Tendangan Melengkung.');
+      announce('Curved shot — Curling Shot.');
     }
     if (events & EVENT_CHIP) {
       audio.swish();
       const b = specialBanner('chip');
       hud.showBanner(b.title, b.sub, 1600);
-      announce('Chip shot — Tendangan Chip, lob over the keeper.');
+      announce('Chip shot — Chip Shot, lob over the keeper.');
     }
     if (events & EVENT_DRIVEN) {
       audio.kick(1);
       const b = specialBanner('driven');
       hud.showBanner(b.title, b.sub, 1600);
-      announce('Driven shot — Tembakan Keras, flat and fast.');
+      announce('Driven shot — Power Strike, flat and fast.');
+    }
+    if (events & EVENT_FOUL) {
+      audio.whistle(1);
+      hud.showBanner('FOUL!', world.state.formFeed, 1800);
+      announce('Foul. The referee blows the whistle.');
     }
     if (events & EVENT_HALFTIME) {
       const s = world.state;
       audio.whistle(2);
       audio.setCrowd(0.15);
-      hud.showBanner('ISTIRAHAT — BABAK 1 SELESAI', `Garuda Senja ${s.scoreHome} — ${s.scoreAway} Elang Pantai · babak 2 ganti sisi`, 3400);
+      hud.showBanner('HALF TIME — FIRST HALF OVER', `Muddy Boots FC ${s.scoreHome} — ${s.scoreAway} Sunday Rovers · second half, teams swap ends`, 3400);
       announce('Half time. The teams swap ends.');
     }
     if (events & EVENT_SAVE) { audio.kick(0.5); announce('Saved by the keeper.'); }
@@ -156,7 +161,7 @@ function runGame() {
     else if (actions & ACTION_REMATCH && screen === 'over') startGame();
     else if (actions & ACTION_PAUSE && screen === 'play') {
       screen = 'paused';
-      hud.showBanner('JEDA', 'Press P to resume', 60000);
+      hud.showBanner('PAUSED', 'Press P to resume', 60000);
       announce('Paused.');
     } else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && screen === 'paused') {
       screen = 'play';
@@ -181,14 +186,14 @@ function runGame() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && screen === 'play') {
       screen = 'paused';
-      hud.showBanner('JEDA', 'Press P to resume', 60000);
+      hud.showBanner('PAUSED', 'Press P to resume', 60000);
       announce('Paused.');
     }
   });
 
   hud.showTitle(best);
   hud.update(world.state, screen, world.matchClock());
-  announce('Senja di Tanjung. Press Space or click to start.');
+  announce('Primera. Press Space or click to start.');
   requestAnimationFrame(frame);
 }
 

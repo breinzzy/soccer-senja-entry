@@ -3,21 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Senja di Tanjung — Final Piala Kampung</title>
+<title>PRIMERA — Living Form: Sunday League Final</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2340; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2e3846; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .panel { background: rgba(12, 16, 30, 0.82); color: #f4f6ee; border: 1px solid rgba(244, 246, 238, 0.25); border-radius: 10px; }
   #scoreboard { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 6px 18px; font-weight: 800; z-index: 5; }
   #scoreboard .team { font-size: 19px; letter-spacing: 0.5px; }
-  #scoreboard .team.home { color: #ff8a5c; }
-  #scoreboard .team.away { color: #4de3d2; }
+  #scoreboard .team.home { color: #ff9a4d; }
+  #scoreboard .team.away { color: #6ea8ff; }
   #scoreboard .score { font-size: 30px; }
   #scoreboard .clockbox { text-align: center; line-height: 1.05; }
   #scoreboard #clock { font-size: 24px; }
   #scoreboard #period { font-size: 11px; color: #ffd166; letter-spacing: 2px; }
   #player-card { position: fixed; left: 12px; bottom: 44px; padding: 8px 12px; z-index: 5; width: 300px; }
   #player-name { font-size: 15px; font-weight: 800; }
+  #player-job { font-size: 12px; color: #ffd166; font-weight: 700; margin-top: 2px; }
   #stamina-bar { height: 10px; background: #2a3040; border-radius: 5px; margin-top: 6px; overflow: hidden; }
   #stamina-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ffd166, #06d6a0); }
   #stamina-num { font-size: 12px; color: #c8cdd8; margin-top: 3px; }
@@ -37,6 +38,17 @@
   #bracket-panel { position: fixed; top: 10px; right: 12px; padding: 6px 10px; font-size: 12px; line-height: 1.4; text-align: right; z-index: 5; width: 300px; }
   #bracket-panel b { display: block; color: #ffd166; font-size: 12px; letter-spacing: 1px; }
   #bracket-panel span { display: block; color: #e8ebf2; }
+  /* Living Form panel: under the bracket, over the sky — the loop in
+     numbers. The momentum bar fills towards the side that has it. */
+  #form-panel { position: fixed; top: 104px; right: 12px; padding: 7px 10px; font-size: 12px; line-height: 1.45; text-align: left; z-index: 5; width: 300px; }
+  #form-panel b.head { display: block; color: #ffd166; font-size: 12px; letter-spacing: 1px; margin-bottom: 2px; }
+  #form-hot { color: #ffd166; font-weight: 800; }
+  #form-cold { color: #aab2bd; font-weight: 700; }
+  #momentum-bar { height: 8px; background: #2a3040; border-radius: 4px; margin: 4px 0 2px; overflow: hidden; }
+  #momentum-fill { height: 100%; width: 50%; background: linear-gradient(90deg, #6ea8ff, #ffd166); }
+  #momentum-label { font-size: 12px; font-weight: 800; color: #e8ebf2; }
+  #ref-line { color: #c8cdd8; }
+  #form-feed { color: #ffe9b0; font-weight: 700; }
   .bracket { background: rgba(244, 246, 238, 0.08); border: 1px solid rgba(244, 246, 238, 0.2); border-radius: 8px; padding: 8px 12px; margin: 10px 0 4px; font-size: 14px; line-height: 1.55; text-align: left; }
   .bracket b { display: block; color: #ffd166; text-align: center; margin-bottom: 2px; }
   .bracket span { display: block; }
@@ -44,7 +56,7 @@
   .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 20, 0.45); z-index: 8; }
   /* The full-time debrief dims the pitch less, so the game stays visible
      around the narrower card. */
-  .overlay.light { background: rgba(8, 10, 20, 0.28); }
+  .overlay.light { background: rgba(8, 10, 20, 0.5); }
   #debrief-panel .card { width: 480px; }
   .card { width: 620px; max-width: 92vw; padding: 22px 28px 18px; text-align: center; }
   .card h1 { margin: 0 0 4px; font-size: 40px; color: #ffd166; letter-spacing: 1px; }
@@ -53,33 +65,37 @@
   .card p { font-size: 15px; line-height: 1.5; color: #e8ebf2; margin: 6px 0; }
   .card .controls { font-size: 14px; color: #c8cdd8; }
   .card .controls b { color: #ffd166; }
-  .card .prompt { font-size: 17px; font-weight: 800; color: #4de3d2; margin-top: 12px; }
+  .card .prompt { font-size: 17px; font-weight: 800; color: #6ea8ff; margin-top: 12px; }
   #debrief-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 4px; }
   #debrief-stats div { background: rgba(244, 246, 238, 0.08); border-radius: 8px; padding: 8px 4px; }
   #debrief-stats b { display: block; font-size: 24px; }
   #debrief-stats span { font-size: 12px; color: #c8cdd8; }
   #motm { font-size: 15px; font-weight: 800; color: #ffd166; }
+  #form-summary { font-size: 14px; font-weight: 700; color: #ffe9b0; }
   .hidden { display: none !important; }
   #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Senja di Tanjung: a 3D soccer final at sunset, Garuda Senja versus Elang Pantai"></canvas>
+<canvas id="game" aria-label="PRIMERA Living Form: a 3D Sunday league soccer final on a muddy pitch, Muddy Boots FC versus Sunday Rovers"></canvas>
 <p id="status" role="status" aria-live="polite"></p>
 
-<div id="game-title" class="panel">SENJA DI TANJUNG <span>· Final Piala Kampung</span></div>
+<div id="game-title" class="panel">PRIMERA <span>· Living Form</span></div>
 
-<div id="bracket-panel" class="panel"><b>PIALA KAMPUNG 2026</b><span id="bracket-line1"></span><span id="bracket-line2"></span></div>
+<div id="bracket-panel" class="panel"><b>SUNDAY LEAGUE CUP</b><span id="bracket-line1"></span><span id="bracket-line2"></span></div>
+
+<div id="form-panel" class="panel"><b class="head">LIVING FORM</b><div id="form-hot"></div><div id="form-cold"></div><div id="momentum-bar"><div id="momentum-fill"></div></div><div id="momentum-label"></div><div id="ref-line"></div><div id="form-feed"></div></div>
 
 <div id="scoreboard" class="panel">
-  <span class="team home">GARUDA SENJA</span>
+  <span class="team home">MUDDY BOOTS FC</span>
   <span class="score"><span id="score-home">0</span> – <span id="score-away">0</span></span>
-  <span class="team away">ELANG PANTAI</span>
-  <span class="clockbox"><span id="clock">00:00</span><br><span id="period">BABAK 1</span></span>
+  <span class="team away">SUNDAY ROVERS</span>
+  <span class="clockbox"><span id="clock">00:00</span><br><span id="period">HALF 1</span></span>
 </div>
 
 <div id="player-card" class="panel">
-  <div id="player-name">#10 Bima — FW · GARUDA SENJA</div>
+  <div id="player-name">#10 Jack Miller — FW · MUDDY BOOTS FC</div>
+  <div id="player-job">Bricklayer · Form STEADY 55</div>
   <div id="stamina-bar"><div id="stamina-fill"></div></div>
   <div id="stamina-num">Stamina 100%</div>
 </div>
@@ -91,18 +107,18 @@
   <span id="stat-saves" class="panel">Saves 0</span>
 </div>
 
-<div id="rules-strip" class="panel"><b>WASD</b> gerak &nbsp;·&nbsp; <b>Space</b> tembak &nbsp;·&nbsp; <b>C</b> melengkung &nbsp;·&nbsp; <b>V</b> chip/lob &nbsp;·&nbsp; <b>B</b> tembakan keras &nbsp;·&nbsp; <b>X</b> umpan &nbsp;·&nbsp; <b>Shift</b> sprint (stamina) &nbsp;·&nbsp; <b>Klik</b> umpan ke arah klik &nbsp;·&nbsp; <b>P</b> jeda &nbsp;·&nbsp; 7v7, 2 babak 45 menit, gol terbanyak juara</div>
+<div id="rules-strip" class="panel"><b>WASD</b> move &nbsp;·&nbsp; <b>Space</b> shoot &nbsp;·&nbsp; <b>C</b> curl &nbsp;·&nbsp; <b>V</b> chip/lob &nbsp;·&nbsp; <b>B</b> power strike &nbsp;·&nbsp; <b>X</b> pass &nbsp;·&nbsp; <b>Shift</b> sprint (stamina) &nbsp;·&nbsp; <b>Click</b> pass to click &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; 7v7, two 45-minute halves, most goals wins</div>
 
-<div id="banner" class="panel hidden"><div id="banner-title">GOOOL!</div><div id="banner-sub"></div></div>
+<div id="banner" class="panel hidden"><div id="banner-title">GOAL!</div><div id="banner-sub"></div></div>
 
 <div id="title-panel" class="overlay">
   <div class="card panel">
-    <h1>SENJA DI TANJUNG</h1>
-    <div class="sub">Final Piala Kampung · Lapangan Tanjung Senja · sunset, floodlights on</div>
-    <p>Captain <b>Bima Prasetyo #10</b> leads Garuda Senja against Elang Pantai. Two 45-minute halves of 7-a-side under the lights — build the move, send a forward on a run, and finish it with <b>Tendangan Melengkung</b> (C), a <b>Chip</b> over the keeper (V) or a flat <b>Tembakan Keras</b> (B) before the whistle.</p>
+    <h1>PRIMERA</h1>
+    <div class="sub">Living Form: Sunday League Final · the Rec Ground · overcast, muddy pitch</div>
+    <p>Captain <b>Jack Miller #10</b>, a bricklayer, leads Muddy Boots FC against Sunday Rovers. Every player carries a <b>Living Form</b> — score and he turns <b>CONFIDENT</b>, demanding the ball and bending his shots; lose the ball and he turns <b>SHAKEN</b>, and the other side hunts him. Two 45-minute halves of 7-a-side on the mud — finish it with a <b>Curling Shot</b> (C), a <b>Chip</b> over the keeper (V) or a flat <b>Power Strike</b> (B) before the whistle.</p>
     <div id="bracket-block" class="bracket"></div>
-    <p class="controls"><b>WASD / arrows</b> move &nbsp;·&nbsp; <b>Space</b> shoot (it rises) &nbsp;·&nbsp; <b>C</b> curved shot (it bends) &nbsp;·&nbsp; <b>V</b> chip/lob (it drops) &nbsp;·&nbsp; <b>B</b> driven shot (flat, fast) &nbsp;·&nbsp; <b>X</b> pass &nbsp;·&nbsp; <b>Shift</b> sprint, drains stamina &nbsp;·&nbsp; <b>Click</b> pass towards the click &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> rematch</p>
-    <p id="best-line">Final Piala Kampung — 7v7, two 45-minute halves, winner takes the cup.</p>
+    <p class="controls"><b>WASD / arrows</b> move &nbsp;·&nbsp; <b>Space</b> shoot (it rises) &nbsp;·&nbsp; <b>C</b> curling shot (it bends) &nbsp;·&nbsp; <b>V</b> chip/lob (it drops) &nbsp;·&nbsp; <b>B</b> power strike (flat, fast) &nbsp;·&nbsp; <b>X</b> pass &nbsp;·&nbsp; <b>Shift</b> sprint, drains stamina &nbsp;·&nbsp; <b>Click</b> pass towards the click &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> rematch</p>
+    <p id="best-line">Sunday League Cup Final — 7v7, two 45-minute halves, winner takes the cup.</p>
     <div class="prompt">Press Space or click to kick off</div>
   </div>
 </div>
@@ -113,6 +129,7 @@
     <div class="sub" id="final-score">0 — 0</div>
     <p id="final-line"></p>
     <p id="motm"></p>
+    <p id="form-summary"></p>
     <p id="road-line"></p>
     <div id="debrief-stats"></div>
     <div class="prompt">Press R for a rematch</div>

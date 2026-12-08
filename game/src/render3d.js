@@ -1,10 +1,14 @@
-// Drawing only: a Three.js sunset pitch at Tanjung — striped grass, marked
-// areas, two goals with nets, floodlights, bamboo stands full of crowd, the
-// sea behind the east goal and palm trees. The camera rides high and wide
-// and follows the ball gently, broadcast style, so the whole pitch and both
-// goals stay in frame and the ball always reads.
-import { PALETTE, PITCH } from './config.js';
+// Drawing only: a Three.js Sunday-league pitch — muddy striped grass with
+// puddles, marked areas, two goals with nets, wooden stands full of crowd,
+// floodlights, bare trees and a small clubhouse under an overcast sky. The
+// camera rides high and wide and follows the ball gently, broadcast style,
+// so the whole pitch and both goals stay in frame and the ball always
+// reads. Living Form is painted here too: a gold CONFIDENT pill or a grey
+// SHAKEN pill floats over a player whose form state flipped, and a
+// confident forward on a run gets a "WANTS IT!" callout.
+import { PALETTE, PITCH, TEAMS } from './config.js';
 import { crowdJumpY } from './crowd.js';
+import { formStateOf } from './world.js';
 
 const HALF = PITCH.length / 2;
 const HALFW = PITCH.width / 2;
@@ -22,15 +26,24 @@ function skyTexture() {
   return makeCanvas(1024, 512, (g, w, h) => {
     const grad = g.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, PALETTE.skyTop);
-    grad.addColorStop(0.45, PALETTE.skyMid);
-    grad.addColorStop(0.75, PALETTE.skyLow);
-    grad.addColorStop(1, '#ffd9a0');
+    grad.addColorStop(0.5, PALETTE.skyMid);
+    grad.addColorStop(1, PALETTE.skyLow);
     g.fillStyle = grad;
     g.fillRect(0, 0, w, h);
-    g.fillStyle = '#fff2c8';
-    g.beginPath(); g.arc(w * 0.72, h * 0.62, 46, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,242,200,0.35)';
-    g.beginPath(); g.arc(w * 0.72, h * 0.62, 90, 0, Math.PI * 2); g.fill();
+    // Low cloud bellies drifting across an overcast morning.
+    g.fillStyle = 'rgba(226,232,238,0.5)';
+    for (const [cx, cy, r] of [[180, 120, 90], [420, 90, 120], [700, 150, 100], [900, 100, 80]]) {
+      g.beginPath(); g.ellipse(cx, cy, r, r * 0.42, 0, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = 'rgba(226,232,238,0.35)';
+    for (const [cx, cy, r] of [[300, 220, 110], [620, 240, 130], [850, 210, 90]]) {
+      g.beginPath(); g.ellipse(cx, cy, r, r * 0.4, 0, 0, Math.PI * 2); g.fill();
+    }
+    // A pale sun behind the cloud, low over the far end.
+    g.fillStyle = 'rgba(240,238,225,0.75)';
+    g.beginPath(); g.arc(w * 0.72, h * 0.6, 34, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(240,238,225,0.22)';
+    g.beginPath(); g.arc(w * 0.72, h * 0.6, 70, 0, Math.PI * 2); g.fill();
   });
 }
 
@@ -61,14 +74,17 @@ function netTexture() {
   });
 }
 
-function labelSprite(text, bg, fg) {
-  const tex = makeCanvas(256, 72, (g, w, h) => {
+function textTexture(text, bg, fg) {
+  return makeCanvas(256, 72, (g, w, h) => {
     g.fillStyle = bg; g.beginPath(); g.roundRect(6, 8, w - 12, h - 16, 14); g.fill();
     g.fillStyle = fg; g.font = 'bold 34px system-ui, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(text, w / 2, h / 2 + 1);
   });
-  const mat = new window.THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+}
+
+function labelSprite(text, bg, fg) {
+  const mat = new window.THREE.SpriteMaterial({ map: textTexture(text, bg, fg), transparent: true, depthTest: false });
   const sprite = new window.THREE.Sprite(mat);
   sprite.scale.set(5.4, 1.5, 1);
   return sprite;
@@ -86,21 +102,22 @@ export function createRenderer(canvas) {
 
   const scene = new THREE.Scene();
   scene.background = skyTexture();
-  scene.fog = new THREE.Fog(0xe8804a, 90, 190);
+  scene.fog = new THREE.Fog(0x8a97a8, 90, 190);
 
   const camera = new THREE.PerspectiveCamera(60, 1280 / 480, 0.1, 400);
   camera.position.set(0, 36, 52);
 
-  const hemi = new THREE.HemisphereLight(0xffe0b3, 0x2a6b3c, 0.9);
+  // Overcast morning light: soft, grey-blue, no hard sunset shadows.
+  const hemi = new THREE.HemisphereLight(0xdfe6ee, 0x5a6b4a, 0.85);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffb36b, 1.6);
+  const sun = new THREE.DirectionalLight(0xf2f5f7, 0.9);
   sun.position.set(40, 38, -30);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.left = -45; sun.shadow.camera.right = 45;
   sun.shadow.camera.top = 35; sun.shadow.camera.bottom = -35;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0x9db8ff, 0.35);
+  const fill = new THREE.DirectionalLight(0x9db8c8, 0.3);
   fill.position.set(-30, 24, 30);
   scene.add(fill);
 
@@ -142,11 +159,34 @@ export function createRenderer(canvas) {
   const centreSpot = new THREE.Mesh(new THREE.CircleGeometry(0.32, 20), lineMat);
   centreSpot.rotation.x = -Math.PI / 2; centreSpot.position.set(0, 0.02, 0);
   pitchGroup.add(centreSpot);
-  // Corner arcs.
+  // A season of Sunday league chews the grass up: mud patches where the
+  // midfield battles happen, and puddles that survived the morning rain.
+  const mudMat = new THREE.MeshBasicMaterial({ color: PALETTE.mud, transparent: true, opacity: 0.5 });
+  for (const [mx, mz, mr] of [[-6, -4, 4.5], [4, 6, 5.5], [-14, 8, 3.5], [16, -9, 4], [0, -12, 3]]) {
+    const mud = new THREE.Mesh(new THREE.CircleGeometry(mr, 24), mudMat);
+    mud.rotation.x = -Math.PI / 2;
+    mud.scale.set(1.5, 1, 1);
+    mud.position.set(mx, 0.015, mz);
+    pitchGroup.add(mud);
+  }
+  const puddleMat = new THREE.MeshLambertMaterial({ color: PALETTE.puddle });
+  for (const [px, pz, pr] of [[-20, 14, 2.6], [12, -15, 2.2], [24, 10, 1.8], [-8, 16, 1.6]]) {
+    const pud = new THREE.Mesh(new THREE.CircleGeometry(pr, 24), puddleMat);
+    pud.rotation.x = -Math.PI / 2;
+    pud.scale.set(1.6, 1, 1);
+    pud.position.set(px, 0.015, pz);
+    pitchGroup.add(pud);
+  }
+  // Corner arcs — the quarter circle INSIDE the pitch from each corner.
+  // RingGeometry spans local +X..+Y; after rotation.x=-PI/2 it spans world
+  // +X..-Z, so rotation.z picks the quadrant that points INTO the pitch:
+  // (1,1)->PI/2, (-1,1)->0, (1,-1)->PI, (-1,-1)->3PI/2. (v3 used
+  // sx*sz>0 ? PI : PI/2 — 90 degrees off on all four corners, and every
+  // arc bulged out onto the mud.)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const arc = new THREE.Mesh(new THREE.RingGeometry(1.7, 1.98, 24, 1, 0, Math.PI / 2), lineMat);
     arc.rotation.x = -Math.PI / 2;
-    arc.rotation.z = sx * sz > 0 ? Math.PI : Math.PI / 2;
+    arc.rotation.z = sz > 0 ? (sx > 0 ? Math.PI / 2 : 0) : (sx > 0 ? Math.PI : 3 * Math.PI / 2);
     arc.position.set(sx * HALF, 0.02, sz * HALFW);
     pitchGroup.add(arc);
   }
@@ -187,21 +227,16 @@ export function createRenderer(canvas) {
   buildGoal(-1);
   buildGoal(1);
 
-  // ---- surroundings: sea, stands, crowd, palms, floodlights ----
-  const sea = new THREE.Mesh(
-    new THREE.PlaneGeometry(120, 60),
-    new THREE.MeshLambertMaterial({ color: 0x1d6f8f }),
+  // ---- surroundings: muddy Rec Ground, wooden stands, crowd, bare
+  // trees, floodlights, a small clubhouse ----
+  // The whole ground is chewed-up mud around the pitch, not sand.
+  const surround = new THREE.Mesh(
+    new THREE.PlaneGeometry(180, 130),
+    new THREE.MeshLambertMaterial({ color: 0x7a6a4e }),
   );
-  sea.rotation.x = -Math.PI / 2;
-  sea.position.set(HALF + 46, -0.15, 0);
-  scene.add(sea);
-  const beach = new THREE.Mesh(
-    new THREE.PlaneGeometry(10, 70),
-    new THREE.MeshLambertMaterial({ color: 0xe8d29a }),
-  );
-  beach.rotation.x = -Math.PI / 2;
-  beach.position.set(HALF + 8, -0.08, 0);
-  scene.add(beach);
+  surround.rotation.x = -Math.PI / 2;
+  surround.position.set(0, -0.12, 0);
+  scene.add(surround);
 
   // One big stand on the far side (the camera's side stays open, so the
   // near touchline is never hidden behind a roof). A low terrace sits
@@ -214,7 +249,7 @@ export function createRenderer(canvas) {
   stand.position.set(0, 1.1, standZ);
   stand.castShadow = true;
   scene.add(stand);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(PITCH.length + 18, 0.45, 9), new THREE.MeshLambertMaterial({ color: 0x8a2f23 }));
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(PITCH.length + 18, 0.45, 9), new THREE.MeshLambertMaterial({ color: 0x3a4a3a }));
   roof.position.set(0, 6.4, standZ);
   scene.add(roof);
   for (const px of [-30, 0, 30]) {
@@ -248,36 +283,41 @@ export function createRenderer(canvas) {
   terrace.position.set(0, 0.6, HALFW + 16);
   scene.add(terrace);
   // Floodlight towers, well outside the frame's corners — the near ones
-  // used to jut into the bottom-right corner as a white slab.
+  // used to jut into the bottom-right corner as a white slab. On an
+  // overcast morning the heads are pale and unlit.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 13, 8), new THREE.MeshLambertMaterial({ color: 0x3a3f4a }));
-    pole.position.set(sx * (HALF + 26), 6.5, sz * (HALFW + 28));
+    pole.position.set(sx * (HALF + 34), 6.5, sz * (HALFW + 36));
     scene.add(pole);
     const head = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.6, 0.6), new THREE.MeshBasicMaterial({ color: PALETTE.floodlight }));
-    head.position.set(sx * (HALF + 26), 13.4, sz * (HALFW + 28));
+    head.position.set(sx * (HALF + 34), 13.4, sz * (HALFW + 36));
     head.lookAt(0, 0, 0);
     scene.add(head);
   }
-  // Palm trees along the beach end.
-  function palm(x, z, s) {
+  // Round-canopy trees along the far end, and the little clubhouse where
+  // the teas are made at half-time.
+  function roundTree(x, z, s) {
     const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * s, 0.45 * s, 7 * s, 8), new THREE.MeshLambertMaterial({ color: 0x6b4a2a }));
-    trunk.position.y = 3.5 * s;
-    trunk.rotation.z = 0.12;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * s, 0.36 * s, 3.4 * s, 8), new THREE.MeshLambertMaterial({ color: 0x4a3826 }));
+    trunk.position.y = 1.7 * s;
     g.add(trunk);
-    for (let i = 0; i < 6; i += 1) {
-      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.9 * s, 4.4 * s, 4), new THREE.MeshLambertMaterial({ color: 0x2e7d43 }));
-      const a = (i / 6) * Math.PI * 2;
-      leaf.position.set(Math.cos(a) * 1.6 * s, 7 * s, Math.sin(a) * 1.6 * s);
-      leaf.rotation.z = Math.cos(a) * 1.1;
-      leaf.rotation.x = -Math.sin(a) * 1.1;
-      g.add(leaf);
+    const canopy = new THREE.MeshLambertMaterial({ color: 0x3d5c33 });
+    for (const [cx, cy, cz, r] of [[0, 4.4, 0, 2.2], [-1.2, 3.6, 0.4, 1.5], [1.2, 3.8, -0.4, 1.6]]) {
+      const blob = new THREE.Mesh(new THREE.SphereGeometry(r * s, 12, 10), canopy);
+      blob.position.set(cx * s, cy * s, cz * s);
+      g.add(blob);
     }
     g.position.set(x, 0, z);
     scene.add(g);
   }
-  palm(HALF + 12, -16, 1); palm(HALF + 13, 14, 1.2); palm(HALF + 11, 26, 0.9);
-  palm(-HALF - 10, -20, 1.1); palm(-HALF - 12, 18, 1);
+  roundTree(HALF + 12, -16, 1); roundTree(HALF + 13, 14, 1.2); roundTree(HALF + 11, 26, 0.9);
+  roundTree(-HALF - 10, -20, 1.1); roundTree(-HALF - 12, 18, 1);
+  const clubhouse = new THREE.Mesh(new THREE.BoxGeometry(10, 3.4, 6), new THREE.MeshLambertMaterial({ color: 0xe8e4d8 }));
+  clubhouse.position.set(-HALF - 16, 1.7, -14);
+  scene.add(clubhouse);
+  const clubRoof = new THREE.Mesh(new THREE.BoxGeometry(11, 0.4, 7), new THREE.MeshLambertMaterial({ color: 0x3a4a3a }));
+  clubRoof.position.set(-HALF - 16, 3.6, -14);
+  scene.add(clubRoof);
 
   // ---- players and ball ----
   const playerMeshes = new Map();
@@ -345,6 +385,20 @@ export function createRenderer(canvas) {
     label.position.y = 3.35;
     label.visible = false;
     g.add(label);
+    // Living Form, painted: a mood pill above the name label — gold
+    // CONFIDENT, grey SHAKEN, hidden while STEADY — and a "WANTS IT!"
+    // callout for a confident forward on a run. The textures are rebuilt
+    // only when the player's visible state flips, never every frame.
+    const mood = labelSprite('STEADY', 'rgba(16,20,32,0.82)', '#f4f6ee');
+    mood.position.y = 4.55;
+    mood.scale.set(4.2, 1.17, 1);
+    mood.visible = false;
+    g.add(mood);
+    const wantsIt = labelSprite('WANTS IT!', '#ffd166', '#1c1a18');
+    wantsIt.position.y = 5.75;
+    wantsIt.scale.set(4.6, 1.28, 1);
+    wantsIt.visible = false;
+    g.add(wantsIt);
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.85, 20),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }),
@@ -353,7 +407,7 @@ export function createRenderer(canvas) {
     shadow.position.y = 0.04;
     g.add(shadow);
     scene.add(g);
-    playerMeshes.set(p, { group: g, legL, legR, armL, armR, ring, label, phase: Math.random() * 6 });
+    playerMeshes.set(p, { group: g, legL, legR, armL, armR, ring, label, mood, wantsIt, lastMood: '', phase: Math.random() * 6 });
     return g;
   }
 
@@ -461,9 +515,7 @@ export function createRenderer(canvas) {
     for (const p of state.players) {
       let mesh = playerMeshes.get(p);
       if (!mesh) {
-        const team = p.team === 'home'
-          ? { kit: 0xd9382b, kitLight: 0xff6a3d, shorts: 0x1d2a4a }
-          : { kit: 0x0e7d7b, kitLight: 0x2fd4c8, shorts: 0xf2f0e6 };
+        const team = TEAMS[p.team];
         buildPlayer(p, team);
         mesh = playerMeshes.get(p);
       }
@@ -487,6 +539,26 @@ export function createRenderer(canvas) {
       mesh.ring.visible = isControlled;
       mesh.label.visible = isControlled || p.role === 'GK';
       if (isControlled) mesh.ring.rotation.z = time * 1.5;
+      // Living Form, painted: the mood pill follows the player's form
+      // state (rebuilt only on a flip), and a confident runner calls for
+      // the ball. A shaken player shows his grey pill too — and hangs
+      // back while the press hunts him.
+      const fs = formStateOf(p);
+      if (fs !== mesh.lastMood) {
+        mesh.lastMood = fs;
+        if (fs === 'CONFIDENT') {
+          mesh.mood.material.map = textTexture('CONFIDENT', '#ffd166', '#1c1a18');
+          mesh.mood.material.needsUpdate = true;
+          mesh.mood.visible = true;
+        } else if (fs === 'SHAKEN') {
+          mesh.mood.material.map = textTexture('SHAKEN', '#5a6470', '#f4f6ee');
+          mesh.mood.material.needsUpdate = true;
+          mesh.mood.visible = true;
+        } else {
+          mesh.mood.visible = false;
+        }
+      }
+      mesh.wantsIt.visible = p.running && fs === 'CONFIDENT';
     }
     // Ball: spin with its travel, shadow glued to the grass, gold ring
     // marking its spot, trail behind.

@@ -1,32 +1,37 @@
-// SENJA DI TANJUNG v3 — Final Piala Kampung (Node 22, standard library only).
-// The game is this directory's game/ folder: plain static files a desktop
-// browser loads offline (game/index.html, its ES modules, and the Three.js
-// build vendored under game/lib/, no library from a CDN and no network
-// request). This program hands it in: it copies game/ and screenshots/ from
-// beside this file to /output and writes /output/dossier.json, the summary
-// the judge reads, with the vendored make.fun library.
+// PRIMERA — Living Form v4: Sunday League Final (Node 22, standard
+// library only). The game is this directory's game/ folder: plain static
+// files a desktop browser loads offline (game/index.html, its ES modules,
+// and the Three.js build vendored under game/lib/, no library from a CDN
+// and no network request). This program hands it in: it copies game/ and
+// screenshots/ from beside this file to /output and writes
+// /output/dossier.json, the summary the judge reads, with the vendored
+// make.fun library.
 //
 // Play it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 //
-// v3 over v2 (round 2: rank 2007 of 12,105 — the giant banners hid the
-// pitch and the ball barely read): screenshots restaged for readability —
-// a higher, wider camera that keeps the whole pitch and both goals in
-// frame, a gold ring under the ball plus a thicker trail and a bigger ball
-// render, banners shrunk to a top strip, kick-off clock 00:00, the goal
-// ball inside the net with the keeper diving and the crowd waving. Two
-// more named special shots (Tendangan Chip, V; Tembakan Keras, B) beside
-// Tendangan Melengkung (C), and a Piala Kampung bracket that reads in
-// every screenshot: semifinals Garuda 2–0 Pelita, Elang 1–0 Ombak, final
-// tonight. New source files: specials.js, crowd.js, tournament.js.
+// v4 over v3 (round 3: rank 1156 of 15,619 — a total rebuild on the user's
+// direction, new concept "PRIMERA — Living Form"): a Sunday league final
+// on a muddy, overcast Rec Ground, where every player carries a Living
+// Form (0–100) that moves with match events and bends how he plays —
+// confident feet finish tighter and run harder, shaken feet spray the ball
+// and get hunted by the press. The loop is visible everywhere: mood pills
+// over the players (gold CONFIDENT, grey SHAKEN), a "WANTS IT!" callout
+// over a confident forward on a run, a Form panel with the hottest and
+// coldest players, a momentum bar, the referee's personality, and a form
+// feed narrating every swing. The corner arcs are drawn with the correct
+// rotation this time (v3's bulged out onto the mud — verified by zooming
+// all four corners of a HUD-less frame). Muddy Boots FC (captain Jack
+// Miller #10, bricklayer) vs Sunday Rovers (captain Tom Reyes #9,
+// postman) — every player has a day job. All text in English.
 //
-// The match: captain Bima Prasetyo #10 leads Garuda Senja against Elang
-// Pantai in a 90-minute 7-a-side final at a sunset coastal pitch in Tanjung
-// Senja. WASD moves, Space shoots, C bends a shot to the far post, V chips
-// over the keeper, B drives it flat and fast, X passes, Shift sprints on
-// stamina, a mouse click passes towards the click. The clock ends the match
-// and a full-time debrief names the Man of the Match.
+// The match: two 45-minute halves of 7-a-side, half-time, teams swap ends.
+// Captain Jack Miller #10 leads Muddy Boots FC. WASD moves, Space shoots,
+// C curls a shot to the far post, V chips over the keeper, B drives it
+// flat and fast, X passes, Shift sprints on stamina, a mouse click passes
+// towards the click. The clock ends the match and a full-time debrief
+// names the Man of the Match and the form at the whistle.
 
 import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { lstatSync, readdirSync } from 'node:fs';
@@ -72,7 +77,7 @@ try {
 // a silent partial copy is never mistaken for a finished entry.
 try {
   const dossierBytes = statSync(join(out, 'dossier.json')).size;
-  console.log(`SENJA DI TANJUNG handed in: dossier.json ${dossierBytes.toLocaleString('en-US')} bytes in ${out}`);
+  console.log(`PRIMERA — Living Form handed in: dossier.json ${dossierBytes.toLocaleString('en-US')} bytes in ${out}`);
 } catch {
   // buildDossier already reported the refusal above; nothing more to say.
 }

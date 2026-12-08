@@ -2,11 +2,14 @@
 // on a 68 by 44 pitch, two real 45-minute halves with a half-time break and
 // the teams swapping ends, a ball with height, gravity and bend, stamina,
 // passing, through-ball runs, pressing, tackles, diving keepers, three named
-// special shots (curve, chip, driven — see specials.js), and a clock that
-// ends the match. step() advances one fixed step and returns what happened
-// as bit flags.
-import { BALL, HALFTIME_AT, HALFTIME_SECONDS, MATCH_SECONDS, PITCH, PLAYER, TEAMS } from './config.js';
-import { computeChipShot, computeDrivenShot, EVENT_CHIP, EVENT_DRIVEN } from './specials.js';
+// special shots (curve, chip, driven — see specials.js), a referee with a
+// personality, and the Living Form loop: every player's form (0–100) moves
+// with match events and bends how he plays — confident feet finish
+// tighter and run harder, shaken feet spray the ball and get hunted by the
+// other side's press. step() advances one fixed step and returns what
+// happened as bit flags.
+import { BALL, FORM, HALFTIME_AT, HALFTIME_SECONDS, MATCH_SECONDS, PITCH, PLAYER, REFEREES, TEAMS } from './config.js';
+import { computeChipShot, computeDrivenShot, EVENT_CHIP, EVENT_DRIVEN, aimSpread } from './specials.js';
 
 export { EVENT_CHIP, EVENT_DRIVEN } from './specials.js';
 
@@ -20,12 +23,37 @@ export const EVENT_TACKLE = 64;
 export const EVENT_OUT = 128;
 export const EVENT_CURVE = 256;
 export const EVENT_HALFTIME = 512;
+export const EVENT_FOUL = 4096;
 
 const HALF = PITCH.length / 2;
 const HALFW = PITCH.width / 2;
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function dist(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
+
+// Living Form, read from anywhere (the HUD and the renderer both do):
+// 70 and up is CONFIDENT, 35 and down is SHAKEN, the rest is STEADY.
+export function formStateOf(p) {
+  if (p.form >= FORM.confidentAt) return 'CONFIDENT';
+  if (p.form <= FORM.shakenAt) return 'SHAKEN';
+  return 'STEADY';
+}
+
+// Which side the momentum is with: each team's average form.
+export function momentumOf(state) {
+  const avg = (team) => {
+    const ps = state.players.filter((p) => p.team === team);
+    return ps.reduce((s, p) => s + p.form, 0) / ps.length;
+  };
+  return { home: avg('home'), away: avg('away') };
+}
+
+// The referee is drawn once per match from the seeded random: one lets
+// the game flow, the other blows for everything.
+function pickRef(random) {
+  const ref = random() < 0.5 ? REFEREES.lenient : REFEREES.strict;
+  return { name: ref.name, style: ref.style, blurb: ref.blurb, foulChance: ref.foulChance };
+}
 
 export function createWorld(random) {
   const players = [];
@@ -34,6 +62,7 @@ export function createWorld(random) {
     for (const def of team.players) {
       players.push({
         team: side, name: def.name, number: def.number, role: def.role,
+        job: def.job, form: FORM.start,
         homeX: def.x, homeZ: def.z, x: def.x, z: def.z,
         vx: 0, vz: 0, facing: team.attackX > 0 ? 0 : Math.PI,
         stamina: PLAYER.staminaMax, hasBall: false, tackleCd: 0,
@@ -51,7 +80,9 @@ export function createWorld(random) {
     elapsed: 0, half: 1, phase: 'kickoff', phaseTimer: 0,
     attackDir: { home: 1, away: -1 },
     scorer: null, lastEvent: '', runner: null,
-    stats: { shotsHome: 0, shotsAway: 0, passesHome: 0, passesAway: 0, tackles: 0, saves: 0 },
+    ref: pickRef(random),
+    formFeed: 'Form starts even — every touch can swing it.',
+    stats: { shotsHome: 0, shotsAway: 0, passesHome: 0, passesAway: 0, tackles: 0, saves: 0, fouls: 0 },
     controlled: players.find((p) => p.captain),
     kickoffTeam: 'home',
   };
@@ -79,13 +110,25 @@ export function createWorld(random) {
     state.controlled = players.find((p) => p.captain);
   }
 
+  // Move one player's form, and note it in the feed when his visible
+  // state flips — that flip is what the crowd and the HUD react to.
+  function bumpForm(p, delta, why) {
+    const before = formStateOf(p);
+    p.form = clamp(p.form + delta, 0, 100);
+    const after = formStateOf(p);
+    if (before !== after && why) state.formFeed = why;
+  }
+
   function resetMatch() {
     state.scoreHome = 0; state.scoreAway = 0; state.elapsed = 0;
     state.half = 1; state.phase = 'kickoff'; state.phaseTimer = 0;
     state.attackDir = { home: 1, away: -1 };
     state.scorer = null; state.lastEvent = ''; state.runner = null;
-    state.stats = { shotsHome: 0, shotsAway: 0, passesHome: 0, passesAway: 0, tackles: 0, saves: 0 };
+    state.ref = pickRef(random);
+    state.formFeed = 'Form starts even — every touch can swing it.';
+    state.stats = { shotsHome: 0, shotsAway: 0, passesHome: 0, passesAway: 0, tackles: 0, saves: 0, fouls: 0 };
     state.kickoffTeam = 'home';
+    for (const p of players) p.form = FORM.start;
     resetPositions('home');
   }
 
@@ -139,7 +182,9 @@ export function createWorld(random) {
 
   function shoot(shooter) {
     const gx = goalX(shooter.team);
-    const aimZ = (random() - 0.5) * (PITCH.goalWidth - 2.4);
+    // Form bends the finish: a confident striker picks a corner, a shaken
+    // one sprays it — the same shot, a different spread.
+    const aimZ = (random() - 0.5) * (PITCH.goalWidth - 2.4) * aimSpread(shooter);
     const d = dist(shooter.x, shooter.z, gx, aimZ);
     const speed = BALL.shootSpeed * clamp(0.75 + d / 60, 0.75, 1.15);
     const dx = gx - shooter.x;
@@ -152,7 +197,7 @@ export function createWorld(random) {
     return EVENT_KICK;
   }
 
-  // The special shot: Tendangan Melengkung. The ball leaves the foot fast
+  // The special shot: Curling Shot. The ball leaves the foot fast
   // and high, then bends sideways towards the far post — a shot the keeper
   // reads late. Aim it at the near post and let the bend do the rest.
   function shootCurved(shooter) {
@@ -166,13 +211,14 @@ export function createWorld(random) {
     const len = Math.hypot(dx, dz) || 1;
     looseBall((dx / len) * speed, (dz / len) * speed, BALL.curveShotArc * 0.55 + d * 0.04);
     // Aim at one post, bend towards the other: the sign flips with the aim.
-    ball.curve = -bendTo * BALL.curveRate;
+    // A confident striker bends it harder.
+    ball.curve = -bendTo * BALL.curveRate * (0.85 + shooter.form / 200);
     state.scorer = shooter;
     if (shooter.team === 'home') state.stats.shotsHome += 1; else state.stats.shotsAway += 1;
     return EVENT_KICK | EVENT_CURVE;
   }
 
-  // Tendangan Chip (V): a lob over the keeper that drops under the bar.
+  // Chip Shot (V): a lob over the keeper that drops under the bar.
   // Best from the edge of the box, where the keeper cannot reach the drop.
   function shootChip(shooter) {
     const shot = computeChipShot(shooter, goalX(shooter.team), random);
@@ -183,7 +229,7 @@ export function createWorld(random) {
     return EVENT_KICK | EVENT_CHIP;
   }
 
-  // Tembakan Keras (B): a flat rocket at the corner, too fast for the
+  // Power Strike (B): a flat rocket at the corner, too fast for the
   // keeper to set himself. No arc, no bend — pure pace along the grass.
   function shootDriven(shooter) {
     const shot = computeDrivenShot(shooter, goalX(shooter.team), random);
@@ -202,6 +248,8 @@ export function createWorld(random) {
       const d = Math.hypot(dx, dz) || 1;
       let score = -d * 0.5;
       if (state.runner === m) score += 9;
+      // Living Form: the ball finds confident feet and avoids shaken ones.
+      score += (m.form - FORM.start) * 0.06;
       if (target) {
         const tdx = target.x - from.x; const tdz = target.z - from.z;
         const tl = Math.hypot(tdx, tdz) || 1;
@@ -259,7 +307,8 @@ export function createWorld(random) {
           // on the far side of the carrier, so a through ball finds him.
           const inFinalThird = ballX * dir > 6;
           const deepest = deepestDefender(p.team === 'home' ? 'away' : 'home');
-          if (inFinalThird && deepest && ball.owner && ball.owner.team === p.team) {
+          // A shaken forward hides; a confident one demands the ball.
+          if (inFinalThird && deepest && ball.owner && ball.owner.team === p.team && formStateOf(p) !== 'SHAKEN') {
             const ahead = deepest.x + dir * 5;
             const isRunner = state.runner === null || state.runner === p;
             if (isRunner) {
@@ -281,11 +330,17 @@ export function createWorld(random) {
       const closest = nearestTo(p.team, ballX, ballZ);
       if (closest === p) {
         tx = ballX; tz = ballZ; speed = PLAYER.sprintSpeed * 0.92;
+        // The press hunts a shaken carrier: the whole defence smells fear.
+        if (ball.owner && formStateOf(ball.owner) === 'SHAKEN') speed = PLAYER.sprintSpeed;
       } else {
         tx = p.homeX + dir * (ballX * 0.35);
         tz = clamp(p.homeZ * 0.8 + ballZ * 0.25, -HALFW + 3, HALFW - 3);
       }
     }
+    // Form sets the legs: confident players are a step quicker, shaken
+    // ones a step slower — visible body language, not a hidden number.
+    if (formStateOf(p) === 'SHAKEN') speed *= 0.88;
+    if (formStateOf(p) === 'CONFIDENT') speed *= 1.06;
     movePlayer(p, tx, tz, speed, dt);
   }
 
@@ -306,10 +361,29 @@ export function createWorld(random) {
     const carrier = ball.owner;
     if (dist(defender.x, defender.z, carrier.x, carrier.z) < PLAYER.tackleRange) {
       defender.tackleCd = 1.1;
-      if (random() < 0.55 + dt * 8) {
+      // A shaken carrier is easier to rob: the tackle lands more often,
+      // and the duel swings both players' form.
+      const carrierShaken = formStateOf(carrier) === 'SHAKEN';
+      const chance = 0.55 + dt * 8 + (carrierShaken ? 0.18 : 0);
+      if (random() < chance) {
+        // Captain-on-captain duels swing form twice as far: rivalry.
+        const rivalry = defender.captain && carrier.captain ? 2 : 1;
+        bumpForm(defender, 3 * rivalry, `${defender.name} wins the duel — ${formStateOf(defender)}`);
+        bumpForm(carrier, -5 * rivalry, `${carrier.name} loses the ball — shaken`);
         giveBall(defender);
         state.stats.tackles += 1;
         return EVENT_TACKLE;
+      }
+      // A failed tackle can be a foul: a strict ref blows far more often
+      // than a lenient one, who plays advantage. The fouled team keeps it.
+      if (random() < state.ref.foulChance) {
+        const mate = nearestTo(carrier.team, carrier.x, carrier.z, carrier)
+          || players.find((p) => p.team === carrier.team && p.role !== 'GK');
+        if (mate) giveBall(mate);
+        state.stats.fouls += 1;
+        state.lastEvent = 'FOUL';
+        state.formFeed = `Foul — Ref ${state.ref.name} (${state.ref.style}) blows the whistle`;
+        return EVENT_FOUL;
       }
     }
     return 0;
@@ -484,8 +558,24 @@ export function createWorld(random) {
     if (ballEvent === EVENT_GOAL) {
       const scoringTeam = (ball.x > 0) === (attackX('home') > 0) ? 'home' : 'away';
       if (scoringTeam === 'home') state.scoreHome += 1; else state.scoreAway += 1;
-      const shooter = ball.owner;
-      state.scorer = shooter || players.find((p) => p.team === scoringTeam && p.role === 'FW');
+      // The scorer is the player who shot (shoot() records him); the
+      // fallback only fires for a goal no shot produced.
+      const shooter = (state.scorer && state.scorer.team === scoringTeam)
+        ? state.scorer
+        : players.find((p) => p.team === scoringTeam && p.role === 'FW');
+      state.scorer = shooter;
+      // Living Form: the goal lifts the scorer and his team, and sinks the
+      // defenders who were beaten — the loop turns on the next kick-off.
+      if (shooter) {
+        bumpForm(shooter, 8, `${shooter.name} scores — CONFIDENT`);
+        for (const p of players) {
+          if (p !== shooter && p.team === scoringTeam) bumpForm(p, 3);
+        }
+        const beaten = scoringTeam === 'home' ? 'away' : 'home';
+        for (const p of players) {
+          if (p.team === beaten && p.role === 'DF') bumpForm(p, -6, `${p.name} beaten at the back — shaken`);
+        }
+      }
       state.phase = 'goal'; state.phaseTimer = 0;
       state.lastEvent = `GOAL — ${state.scorer ? state.scorer.name : ''}`;
       if (ball.owner) ball.owner.hasBall = false;
@@ -502,6 +592,7 @@ export function createWorld(random) {
       gk.dive = 1; gk.diveDir = ball.z >= gk.z ? 1 : -1;
       giveBall(gk);
       state.stats.saves += 1;
+      bumpForm(gk, 6, `${gk.name} saves it — growing in confidence`);
       events |= EVENT_SAVE;
     }
     return events;
@@ -515,5 +606,5 @@ export function createWorld(random) {
   }
 
   resetMatch();
-  return { state, resetMatch, resetPositions, step, matchClock, shoot, shootCurved, shootChip, shootDriven, pass };
+  return { state, resetMatch, resetPositions, step, matchClock, shoot, shootCurved, shootChip, shootDriven, pass, formStateOf, momentumOf };
 }
